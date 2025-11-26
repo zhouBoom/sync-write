@@ -9,6 +9,14 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@tiptap/extension-bold": "^3.11.0",
+    "@tiptap/extension-bullet-list": "^3.11.0",
+    "@tiptap/extension-heading": "^3.11.0",
+    "@tiptap/extension-italic": "^3.11.0",
+    "@tiptap/extension-list-item": "^3.11.0",
+    "@tiptap/extension-ordered-list": "^3.11.0",
+    "@tiptap/react": "^3.11.0",
+    "@tiptap/starter-kit": "^3.11.0",
     "next": "16.0.4",
     "react": "19.2.0",
     "react-dom": "19.2.0"

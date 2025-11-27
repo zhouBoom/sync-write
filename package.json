@@ -9,6 +9,7 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@prisma/client": "^6.0.0",
     "@tiptap/extension-bold": "^3.11.0",
     "@tiptap/extension-bullet-list": "^3.11.0",
     "@tiptap/extension-heading": "^3.11.0",
@@ -17,7 +18,10 @@
     "@tiptap/extension-ordered-list": "^3.11.0",
     "@tiptap/react": "^3.11.0",
     "@tiptap/starter-kit": "^3.11.0",
+    "@types/next-auth": "^3.13.0",
     "next": "16.0.4",
+    "next-auth": "^4.24.13",
+    "prisma": "^6.0.0",
     "react": "19.2.0",
     "react-dom": "19.2.0"
   },

@@ -1,6 +1,9 @@
 import Link from 'next/link'
+import { getServerSession } from 'next-auth'
+import { authOptions } from './auth/auth'
 
-export default function Home() {
+export default async function Home() {
+  const session = await getServerSession(authOptions)
   return (
     <div className="min-h-screen bg-gray-50">
       {/* 导航栏 */}
@@ -11,18 +14,34 @@ export default function Home() {
               <h1 className="text-2xl font-bold text-gray-900">SyncWrite</h1>
             </div>
             <div className="flex items-center space-x-4">
-              <Link 
-                href="/auth/login"
-                className="text-gray-500 hover:text-gray-700 px-3 py-2 rounded-md text-sm font-medium"
-              >
-                登录
-              </Link>
-              <Link 
-                href="/doc/demo"
-                className="bg-indigo-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-indigo-700"
-              >
-                开始写作
-              </Link>
+              {session && session.user ? (
+                <>
+                  <span className="text-gray-500 text-sm">
+                    Session ID: {(session.user as any).id}
+                  </span>
+                  <Link 
+                    href="/doc/demo"
+                    className="bg-indigo-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-indigo-700"
+                  >
+                    开始写作
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <Link 
+                    href="/auth/login"
+                    className="text-gray-500 hover:text-gray-700 px-3 py-2 rounded-md text-sm font-medium"
+                  >
+                    登录
+                  </Link>
+                  <Link 
+                    href="/doc/demo"
+                    className="bg-indigo-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-indigo-700"
+                  >
+                    开始写作
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         </div>

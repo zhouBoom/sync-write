@@ -171,7 +171,7 @@ export default function Editor({ content = '', onChange, placeholder = '开始�
 
       {/* 编辑器内容 */}
       <div className="bg-white">
-        <EditorContent editor={editor} />
+        <EditorContent editor={editor} style={{ color: '#000000' }} />
       </div>
 
       {/* 字数统计 */}

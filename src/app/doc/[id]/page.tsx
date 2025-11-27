@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useParams } from 'next/navigation'
 import Editor from '@/components/Editor'
+import { submitNewResult } from '@/app/actions'
 
 export default function DocumentPage() {
   const params = useParams()
@@ -29,7 +30,18 @@ export default function DocumentPage() {
               <h1 className="text-xl font-semibold text-gray-900">SyncWrite</h1>
             </div>
             <div className="flex items-center space-x-4">
-              <button className="text-gray-500 hover:text-gray-700 px-3 py-2 rounded-md text-sm font-medium">
+              <button 
+                className="bg-indigo-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+                onClick={async () => {
+                  try {
+                    const result = await submitNewResult({ score: 100, latencyMs: 100, content: content })
+                    alert('保存成功')
+                  } catch (error) {
+                    console.error('保存失败:', error)
+                    alert('保存失败，请重试')
+                  }
+                }}
+              >
                 保存
               </button>
               <button className="bg-indigo-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">

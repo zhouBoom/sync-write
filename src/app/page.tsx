@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import React from 'react';
+import { useUserStore } from '@/store/userStore';
 
 export default function Home() {
-  const [token, setToken] = React.useState('');
-  const [user, setUser] = React.useState<{ id: string; username: string } | null>(null);
+  const { user, token, setUser, setToken, logout } = useUserStore();
 
   // Check login status on component mount
   React.useEffect(() => {

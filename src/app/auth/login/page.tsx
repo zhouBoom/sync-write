@@ -1,11 +1,11 @@
 'use client';
 
 import React from 'react';
+import { useUserStore } from '@/store/userStore';
 
 export default function LoginPage() {
   const [credentials, setCredentials] = React.useState({ username: '', password: '' });
-  const [token, setToken] = React.useState('');
-  const [user, setUser] = React.useState<{ id: string; username: string } | null>(null);
+  const { user, token, setUser, setToken } = useUserStore();
 
   // Generate random guest credentials
   React.useEffect(() => {

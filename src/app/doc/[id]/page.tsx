@@ -1,24 +1,42 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { useParams } from 'next/navigation'
+import { useState, useEffect, useRef } from 'react'
+import { useParams, useRouter } from 'next/navigation'
 import Editor from '@/components/Editor'
+import { useUserStore } from '@/store/userStore'
 
 export default function DocumentPage() {
   const params = useParams()
   const documentId = params.id as string
+  const router = useRouter()
   
   const [title, setTitle] = useState('未命名文档')
   const [content, setContent] = useState('')
-  const [user, setUser] = useState<{ id: string; username: string } | null>(null)
+  const { user, token, setUser } = useUserStore()
+  const [onlineUsers, setOnlineUsers] = useState<{ id: string; username: string }[]>([])
+  const [isSaving, setIsSaving] = useState(false)
+  const [saveStatus, setSaveStatus] = useState('')
+  const wsRef = useRef<WebSocket | null>(null)
+  // Flag to track if it's the initial load
+  const isInitialLoad = useRef(true)
 
   // Check login status on component mount
   useEffect(() => {
-    const savedToken = localStorage.getItem('token');
-    if (savedToken) {
-      fetchUserInfo(savedToken);
+    if (token) {
+      // Load document after user is authenticated
+      loadDocument(token);
+    } else {
+      // Redirect to login page if not logged in
+      router.push('/auth/login');
     }
-  }, []);
+  }, [token]);
+
+  // Fetch user info from /api/auth/me (in case token exists but user state is null)
+  useEffect(() => {
+    if (token && !user) {
+      fetchUserInfo(token);
+    }
+  }, [token, user]);
 
   // Fetch user info from /api/auth/me
   const fetchUserInfo = async (token: string) => {
@@ -32,6 +50,9 @@ export default function DocumentPage() {
       if (response.ok) {
         const userData = await response.json();
         setUser(userData);
+      } else {
+        // Redirect to login if token is invalid
+        router.push('/auth/login');
       }
     } catch (error) {
       console.error('Error fetching user info:', error);
@@ -45,13 +66,173 @@ export default function DocumentPage() {
     window.location.href = '/';
   };
 
-  const handleTitleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setTitle(e.target.value)
-  }
 
+
+  // Load document from API
+  const loadDocument = async (token: string) => {
+    try {
+      const response = await fetch(`/api/documents/${documentId}`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (response.ok) {
+        const document = await response.json();
+        setTitle(document.title);
+        setContent(document.content);
+        isInitialLoad.current = false;
+      }
+    } catch (error) {
+      console.error('Error loading document:', error);
+    }
+  };
+
+  // Connect to WebSocket
+  const connectWebSocket = () => {
+    const token = localStorage.getItem('token');
+    if (!token || !user) return;
+
+    // Create WebSocket connection using the same port as the server
+    const port = window.location.port || '80';
+    const ws = new WebSocket(`ws://localhost:${port}/api/ws?documentId=${documentId}&token=${token}`);
+    wsRef.current = ws;
+
+    // Handle WebSocket connection
+    ws.onopen = () => {
+      console.log('WebSocket connected');
+    };
+
+    // Handle WebSocket messages
+    ws.onmessage = (event) => {
+      try {
+        const message = JSON.parse(event.data);
+
+        switch (message.type) {
+          case 'userList':
+            setOnlineUsers(message.users);
+            break;
+          case 'contentChange':
+            // Update content only if it's not the same as current
+            if (message.content !== content) {
+              setContent(message.content);
+            }
+            break;
+          case 'titleChange':
+            // Update title only if it's not the same as current
+            if (message.title !== title) {
+              setTitle(message.title);
+            }
+            break;
+          default:
+            break;
+        }
+      } catch (error) {
+        console.error('Error parsing WebSocket message:', error);
+      }
+    };
+
+    // Handle WebSocket disconnection
+    ws.onclose = () => {
+      console.log('WebSocket disconnected');
+      // Try to reconnect after 3 seconds
+      setTimeout(() => {
+        if (wsRef.current?.readyState !== WebSocket.OPEN) {
+          connectWebSocket();
+        }
+      }, 3000);
+    };
+
+    // Handle WebSocket errors
+    ws.onerror = (error) => {
+      console.error('WebSocket error:', error);
+    };
+  };
+
+  // Connect to WebSocket on component mount and when user or documentId changes
+  useEffect(() => {
+    connectWebSocket();
+
+    // Cleanup WebSocket connection on component unmount
+    return () => {
+      wsRef.current?.close();
+    };
+  }, [user, documentId]);
+
+  // Handle content change
   const handleContentChange = (newContent: string) => {
-    setContent(newContent)
-  }
+    // If it's the initial load, don't broadcast
+    if (isInitialLoad.current) return;
+
+    setContent(newContent);
+
+    // Broadcast content change to other users
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({
+        type: 'contentChange',
+        content: newContent
+      }));
+    }
+  };
+
+  // Handle title change
+  const handleTitleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const newTitle = e.target.value;
+    setTitle(newTitle);
+
+    // Broadcast title change to other users
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({
+        type: 'titleChange',
+        title: newTitle
+      }));
+    }
+  };
+
+  // Save document to API
+  const saveDocument = async () => {
+    if (!user) return;
+
+    const token = localStorage.getItem('token');
+    if (!token) return;
+
+    setIsSaving(true);
+    setSaveStatus('保存中...');
+
+    try {
+      // Validate content
+      if (!content.trim()) {
+        setSaveStatus('文档内容不能为空');
+        setIsSaving(false);
+        return;
+      }
+
+      const response = await fetch(`/api/documents/${documentId}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          title,
+          content
+        }),
+      });
+
+      if (response.ok) {
+        setSaveStatus('保存成功');
+      } else {
+        setSaveStatus('保存失败');
+      }
+    } catch (error) {
+      console.error('Error saving document:', error);
+      setSaveStatus('保存失败');
+    } finally {
+      setIsSaving(false);
+      // Clear status after 3 seconds
+      setTimeout(() => setSaveStatus(''), 3000);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -76,9 +257,20 @@ export default function DocumentPage() {
                   </button>
                 </div>
               )}
-              <button className="text-gray-500 hover:text-gray-700 px-3 py-2 rounded-md text-sm font-medium">
-                保存
-              </button>
+              <div className="flex items-center space-x-2">
+                <button 
+                  onClick={saveDocument}
+                  disabled={isSaving}
+                  className={`px-3 py-2 rounded-md text-sm font-medium ${isSaving ? 'bg-gray-300 text-gray-500 cursor-not-allowed' : 'bg-indigo-600 text-white hover:bg-indigo-700'}`}
+                >
+                  {isSaving ? '保存中...' : '保存'}
+                </button>
+                {saveStatus && (
+                  <span className={`text-sm ${saveStatus.includes('成功') ? 'text-green-600' : 'text-red-600'}`}>
+                    {saveStatus}
+                  </span>
+                )}
+              </div>
               <button className="bg-indigo-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
                 分享
               </button>

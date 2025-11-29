@@ -63,7 +63,7 @@ export default function Home() {
                     退出登录
                   </button>
                   <Link 
-                    href="/doc/demo"
+                    href="/doc/create"
                     className="bg-indigo-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-indigo-700"
                   >
                     开始写作
@@ -78,7 +78,7 @@ export default function Home() {
                     登录
                   </Link>
                   <Link 
-                    href="/doc/demo"
+                    href="/doc/create"
                     className="bg-indigo-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-indigo-700"
                   >
                     开始写作
@@ -104,7 +104,7 @@ export default function Home() {
             {user ? (
               <div className="flex items-center space-x-4">
                 <Link
-                  href="/doc/demo"
+                  href="/doc/create"
                   className="inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700"
                 >
                   开始写作

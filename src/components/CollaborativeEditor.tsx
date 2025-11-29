@@ -100,10 +100,13 @@ export default function CollaborativeEditor({
     },
   });
 
-  // 自动保存功能
+  // 自动保存功能 - 使用现有文档标题或默认标题
   const autoSave = async (content: string) => {
     console.log('开始自动保存，文档ID:', documentId);
     console.log('保存内容长度:', content.length);
+    
+    // 获取当前文档标题（从父组件传入或通过其他方式获取）
+    const currentTitle = document.title || '协作文档';
     
     try {
       const response = await fetch(`/api/documents/${documentId}`, {
@@ -114,7 +117,7 @@ export default function CollaborativeEditor({
         },
         body: JSON.stringify({
           content,
-          title: '协作文档'
+          title: currentTitle
         })
       });
 

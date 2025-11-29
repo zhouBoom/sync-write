@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
+import Link from 'next/link';
 import CollaborativeEditor from '@/components/CollaborativeEditor';
 
 interface User {
@@ -28,6 +29,8 @@ export default function CollaborativeDocumentPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>('');
   const [content, setContent] = useState<string>('');
+  const [showSaveModal, setShowSaveModal] = useState(false);
+  const [documentTitle, setDocumentTitle] = useState('');
 
   // 检查登录状态
   useEffect(() => {
@@ -158,8 +161,29 @@ export default function CollaborativeDocumentPage() {
     return { valid: true };
   };
 
-  // 处理保存
-  const handleSave = async () => {
+  // 处理保存 - 显示命名保存模态框
+  const handleSave = () => {
+    setDocumentTitle(document?.title || '协作文档');
+    setShowSaveModal(true);
+  };
+
+  // 处理保存确认
+  const handleSaveConfirm = () => {
+    if (!documentTitle.trim()) {
+      alert('文档名称不能为空');
+      return;
+    }
+    setShowSaveModal(false);
+    saveDocument(documentTitle.trim());
+  };
+
+  // 处理保存取消
+  const handleSaveCancel = () => {
+    setShowSaveModal(false);
+  };
+
+  // 实际保存文档
+  const saveDocument = async (title: string) => {
     if (!token || !documentId) return;
 
     // 内容校验
@@ -178,12 +202,16 @@ export default function CollaborativeDocumentPage() {
         },
         body: JSON.stringify({
           content,
-          title: document?.title || '协作文档',
+          title,
         }),
       });
 
       if (response.ok) {
         const result = await response.json();
+        // 更新本地文档标题
+        if (document) {
+          setDocument({ ...document, title });
+        }
         alert(result.message || '文档保存成功');
       } else {
         const errorData = await response.json();
@@ -252,6 +280,12 @@ export default function CollaborativeDocumentPage() {
               <span className="ml-4 text-gray-700">{document.title}</span>
             </div>
             <div className="flex items-center space-x-4">
+              <Link
+                href="/documents"
+                className="text-gray-600 hover:text-gray-700 px-3 py-2 rounded-md text-sm font-medium"
+              >
+                文档列表
+              </Link>
               <span className="text-gray-600 text-sm">
                 欢迎, {user.username}
               </span>
@@ -334,6 +368,44 @@ export default function CollaborativeDocumentPage() {
           </ul>
         </div>
       </main>
+
+      {/* 保存文档模态框 */}
+      {showSaveModal && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+            <div className="mt-3">
+              <h3 className="text-lg font-medium text-gray-900 text-center mb-4">保存文档</h3>
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  文档名称
+                </label>
+                <input
+                  type="text"
+                  value={documentTitle}
+                  onChange={(e) => setDocumentTitle(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  placeholder="请输入文档名称"
+                  maxLength={100}
+                />
+              </div>
+              <div className="flex justify-end space-x-3">
+                <button
+                  onClick={handleSaveCancel}
+                  className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 border border-gray-300 rounded-md hover:bg-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  取消
+                </button>
+                <button
+                  onClick={handleSaveConfirm}
+                  className="px-4 py-2 text-sm font-medium text-white bg-blue-600 border border-transparent rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  保存
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

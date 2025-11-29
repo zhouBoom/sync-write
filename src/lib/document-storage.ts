@@ -3,7 +3,8 @@ export interface Document {
   id: string;
   title: string;
   content: string;
-  lastModified: string;
+  createdAt: Date;
+  lastModified: Date;
   collaborators: string[];
 }
 
@@ -34,11 +35,13 @@ export const documentStorage = {
       throw new Error('文档已存在');
     }
 
+    const now = new Date();
     const document: Document = {
       id,
       title,
       content: content || '<p>开始写作...</p>',
-      lastModified: new Date().toISOString(),
+      createdAt: now,
+      lastModified: now,
       collaborators: [username]
     };
 
@@ -64,7 +67,7 @@ export const documentStorage = {
       ...document,
       title: title || document.title,
       content,
-      lastModified: new Date().toISOString(),
+      lastModified: new Date(),
       collaborators: [...document.collaborators, username].filter((v, i, a) => a.indexOf(v) === i)
     };
 

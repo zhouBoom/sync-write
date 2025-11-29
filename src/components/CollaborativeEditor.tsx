@@ -446,7 +446,7 @@ export default function CollaborativeEditor({
       {/* 字数统计和状态 */}
       <div className="border-t border-gray-300 bg-gray-50 px-4 py-2 text-sm text-gray-500 flex justify-between items-center">
         <div>
-          字数: {editor.storage.characterCount?.characters() || 0}
+          字数: {editor.getHTML().replace(/<[^>]*>/g, '').replace(/\s+/g, '').length}
         </div>
         <div className="flex items-center gap-4">
           {readOnly && (

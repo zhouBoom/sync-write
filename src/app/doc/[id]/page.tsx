@@ -28,6 +28,10 @@ export default function CollaborativeDocumentPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>('');
   const [content, setContent] = useState<string>('');
+  // 新增模态框状态
+  const [showSaveModal, setShowSaveModal] = useState(false);
+  const [documentName, setDocumentName] = useState(document?.title || '');
+  const [nameError, setNameError] = useState('');
 
   // 检查登录状态
   useEffect(() => {
@@ -195,6 +199,67 @@ export default function CollaborativeDocumentPage() {
     }
   };
 
+  // 处理保存模态框打开
+  const handleOpenSaveModal = () => {
+    setShowSaveModal(true);
+  };
+
+  // 处理保存模态框关闭
+  const handleCloseSaveModal = () => {
+    setShowSaveModal(false);
+    setNameError('');
+  };
+
+  // 处理文档名称输入
+  const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setDocumentName(e.target.value);
+    if (nameError) {
+      setNameError('');
+    }
+  };
+
+  // 处理命名保存
+  const handleNamedSave = async () => {
+    if (!documentName.trim()) {
+      setNameError('文档名称不能为空');
+      return;
+    }
+
+    // 先保存当前内容
+    await handleSave();
+
+    // 更新文档标题
+    if (!token || !documentId) return;
+
+    try {
+      const response = await fetch(`/api/documents/${documentId}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          title: documentName,
+          content: content, // 保持内容不变
+        }),
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        // 更新本地文档状态
+        setDocument(prev => prev ? { ...prev, title: documentName } : null);
+        handleCloseSaveModal();
+        alert(result.message || '文档保存成功');
+      } else {
+        const errorData = await response.json();
+        alert(`保存失败: ${errorData.error}`);
+      }
+    } catch (error) {
+      console.error('更新文档标题失败:', error);
+      alert('更新文档标题失败，请检查网络连接');
+    }
+  };
+
   // 处理退出
   const handleLogout = () => {
     localStorage.removeItem('token');
@@ -252,11 +317,17 @@ export default function CollaborativeDocumentPage() {
               <span className="ml-4 text-gray-700">{document.title}</span>
             </div>
             <div className="flex items-center space-x-4">
+              <button
+                onClick={() => router.push('/documents')}
+                className="text-gray-500 hover:text-gray-700 px-3 py-2 rounded-md text-sm font-medium"
+              >
+                文档列表
+              </button>
               <span className="text-gray-600 text-sm">
                 欢迎, {user.username}
               </span>
               <button
-                onClick={handleSave}
+                onClick={handleOpenSaveModal}
                 className="bg-green-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-green-700"
               >
                 保存文档
@@ -334,6 +405,45 @@ export default function CollaborativeDocumentPage() {
           </ul>
         </div>
       </main>
+
+      {/* 保存模态框 */}
+      {showSaveModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-lg font-semibold text-gray-900">保存文档</h3>
+              <button onClick={handleCloseSaveModal} className="text-gray-500 hover:text-gray-700">
+                ✕
+              </button>
+            </div>
+            <div className="mb-4">
+              <label className="block text-sm font-medium text-gray-700 mb-1">文档名称</label>
+              <input
+                type="text"
+                value={documentName}
+                onChange={handleNameChange}
+                className={`w-full px-3 py-2 border rounded-md ${nameError ? 'border-red-500' : 'border-gray-300'}`}
+                placeholder="输入文档名称"
+              />
+              {nameError && <p className="text-red-500 text-sm mt-1">{nameError}</p>}
+            </div>
+            <div className="flex justify-end space-x-3">
+              <button
+                onClick={handleCloseSaveModal}
+                className="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                取消
+              </button>
+              <button
+                onClick={handleNamedSave}
+                className="px-4 py-2 bg-green-600 text-white rounded-md text-sm font-medium hover:bg-green-700"
+              >
+                保存
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

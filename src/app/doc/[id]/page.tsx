@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
+import Link from 'next/link';
 import CollaborativeEditor from '@/components/CollaborativeEditor';
+import SaveDocumentModal from '@/components/SaveDocumentModal';
 
 interface User {
   id: string;
@@ -28,6 +30,7 @@ export default function CollaborativeDocumentPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>('');
   const [content, setContent] = useState<string>('');
+  const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
 
   // 检查登录状态
   useEffect(() => {
@@ -158,8 +161,18 @@ export default function CollaborativeDocumentPage() {
     return { valid: true };
   };
 
-  // 处理保存
-  const handleSave = async () => {
+  // 打开保存对话框
+  const handleOpenSaveModal = () => {
+    setIsSaveModalOpen(true);
+  };
+
+  // 关闭保存对话框
+  const handleCloseSaveModal = () => {
+    setIsSaveModalOpen(false);
+  };
+
+  // 处理命名保存
+  const handleSaveWithTitle = async (title: string) => {
     if (!token || !documentId) return;
 
     // 内容校验
@@ -178,13 +191,18 @@ export default function CollaborativeDocumentPage() {
         },
         body: JSON.stringify({
           content,
-          title: document?.title || '协作文档',
+          title,
         }),
       });
 
       if (response.ok) {
         const result = await response.json();
+        // 更新文档标题
+        if (document) {
+          setDocument({...document, title});
+        }
         alert(result.message || '文档保存成功');
+        handleCloseSaveModal();
       } else {
         const errorData = await response.json();
         alert(`保存失败: ${errorData.error}`);
@@ -255,8 +273,18 @@ export default function CollaborativeDocumentPage() {
               <span className="text-gray-600 text-sm">
                 欢迎, {user.username}
               </span>
+              <Link
+                href="/documents"
+                className="text-gray-700 hover:text-gray-900 px-3 py-2 rounded-md text-sm font-medium flex items-center"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2H5a2 2 0 00-2 2z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 3H5a2 2 0 00-2 2v3m18 0V5a2 2 0 00-2-2h-3m0 3H9m12 0h3a2 2 0 012 2v3M9 15h3a2 2 0 012 2v3m0-3v3a2 2 0 01-2 2H9m0-3H5a2 2 0 01-2-2v-3" />
+                </svg>
+                文档列表
+              </Link>
               <button
-                onClick={handleSave}
+                onClick={handleOpenSaveModal}
                 className="bg-green-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-green-700"
               >
                 保存文档
@@ -334,6 +362,14 @@ export default function CollaborativeDocumentPage() {
           </ul>
         </div>
       </main>
-    </div>
+    
+    {/* Save Document Modal */}
+    <SaveDocumentModal
+      isOpen={isSaveModalOpen}
+      onClose={handleCloseSaveModal}
+      onSave={handleSaveWithTitle}
+      currentTitle={document?.title}
+    />
+  </div>
   );
 }

@@ -43,7 +43,7 @@ export default function CollaborativeEditor({
   const [onlineUsers, setOnlineUsers] = useState<OnlineUser[]>([]);
   const [isConnected, setIsConnected] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-  const saveTimeoutRef = useRef<NodeJS.Timeout>();
+  const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const editor = useEditor({
     extensions: [
@@ -218,7 +218,7 @@ export default function CollaborativeEditor({
     // 接收内容更新
     newSocket.on('content-updated', (data: { content: string; userId: string }) => {
       if (data.userId !== userId && editor) {
-        editor.commands.setContent(data.content, false);
+        editor.commands.setContent(data.content, { emitUpdate: false });
       }
     });
 
@@ -228,7 +228,7 @@ export default function CollaborativeEditor({
   // 同步内容变化
   useEffect(() => {
     if (editor && content !== editor.getHTML()) {
-      editor.commands.setContent(content, false);
+      editor.commands.setContent(content, { emitUpdate: false });
     }
   }, [content, editor]);
 
@@ -258,33 +258,21 @@ export default function CollaborativeEditor({
           <div className="flex items-center gap-1">
             <button
               onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-              className={`px-2 py-1 text-sm rounded ${
-                editor.isActive('heading', { level: 1 })
-                  ? 'bg-blue-500 text-white'
-                  : 'bg-white text-gray-700 hover:bg-gray-100'
-              }`}
+              className={`px-2 py-1 text-sm rounded ${editor.isActive('heading', { level: 1 }) ? 'bg-blue-500 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'}`}
               disabled={readOnly}
             >
               H1
             </button>
             <button
               onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-              className={`px-2 py-1 text-sm rounded ${
-                editor.isActive('heading', { level: 2 })
-                  ? 'bg-blue-500 text-white'
-                  : 'bg-white text-gray-700 hover:bg-gray-100'
-              }`}
+              className={`px-2 py-1 text-sm rounded ${editor.isActive('heading', { level: 2 }) ? 'bg-blue-500 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'}`}
               disabled={readOnly}
             >
               H2
             </button>
             <button
               onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-              className={`px-2 py-1 text-sm rounded ${
-                editor.isActive('heading', { level: 3 })
-                  ? 'bg-blue-500 text-white'
-                  : 'bg-white text-gray-700 hover:bg-gray-100'
-              }`}
+              className={`px-2 py-1 text-sm rounded ${editor.isActive('heading', { level: 3 }) ? 'bg-blue-500 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'}`}
               disabled={readOnly}
             >
               H3
@@ -298,22 +286,14 @@ export default function CollaborativeEditor({
           <div className="flex items-center gap-1">
             <button
               onClick={() => editor.chain().focus().toggleBold().run()}
-              className={`px-2 py-1 text-sm rounded ${
-                editor.isActive('bold')
-                  ? 'bg-blue-500 text-white'
-                  : 'bg-white text-gray-700 hover:bg-gray-100'
-              }`}
+              className={`px-2 py-1 text-sm rounded ${editor.isActive('bold') ? 'bg-blue-500 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'}`}
               disabled={readOnly}
             >
               <strong>B</strong>
             </button>
             <button
               onClick={() => editor.chain().focus().toggleItalic().run()}
-              className={`px-2 py-1 text-sm rounded ${
-                editor.isActive('italic')
-                  ? 'bg-blue-500 text-white'
-                  : 'bg-white text-gray-700 hover:bg-gray-100'
-              }`}
+              className={`px-2 py-1 text-sm rounded ${editor.isActive('italic') ? 'bg-blue-500 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'}`}
               disabled={readOnly}
             >
               <em>I</em>
@@ -327,22 +307,14 @@ export default function CollaborativeEditor({
           <div className="flex items-center gap-1">
             <button
               onClick={() => editor.chain().focus().toggleBulletList().run()}
-              className={`px-2 py-1 text-sm rounded ${
-                editor.isActive('bulletList')
-                  ? 'bg-blue-500 text-white'
-                  : 'bg-white text-gray-700 hover:bg-gray-100'
-              }`}
+              className={`px-2 py-1 text-sm rounded ${editor.isActive('bulletList') ? 'bg-blue-500 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'}`}
               disabled={readOnly}
             >
               • 列表
             </button>
             <button
               onClick={() => editor.chain().focus().toggleOrderedList().run()}
-              className={`px-2 py-1 text-sm rounded ${
-                editor.isActive('orderedList')
-                  ? 'bg-blue-500 text-white'
-                  : 'bg-white text-gray-700 hover:bg-gray-100'
-              }`}
+              className={`px-2 py-1 text-sm rounded ${editor.isActive('orderedList') ? 'bg-blue-500 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'}`}
               disabled={readOnly}
             >
               1. 列表
@@ -356,22 +328,14 @@ export default function CollaborativeEditor({
           <div className="flex items-center gap-1">
             <button
               onClick={() => editor.chain().focus().setParagraph().run()}
-              className={`px-2 py-1 text-sm rounded ${
-                editor.isActive('paragraph')
-                  ? 'bg-blue-500 text-white'
-                  : 'bg-white text-gray-700 hover:bg-gray-100'
-              }`}
+              className={`px-2 py-1 text-sm rounded ${editor.isActive('paragraph') ? 'bg-blue-500 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'}`}
               disabled={readOnly}
             >
               段落
             </button>
             <button
               onClick={() => editor.chain().focus().toggleBlockquote().run()}
-              className={`px-2 py-1 text-sm rounded ${
-                editor.isActive('blockquote')
-                  ? 'bg-blue-500 text-white'
-                  : 'bg-white text-gray-700 hover:bg-gray-100'
-              }`}
+              className={`px-2 py-1 text-sm rounded ${editor.isActive('blockquote') ? 'bg-blue-500 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'}`}
               disabled={readOnly}
             >
               " 引用
@@ -402,9 +366,7 @@ export default function CollaborativeEditor({
           </div>
 
           {/* 连接状态 */}
-          <div className={`w-2 h-2 rounded-full ${
-            isConnected ? 'bg-green-500' : 'bg-red-500'
-          }`} title={isConnected ? '已连接' : '未连接'}></div>
+          <div className={`w-2 h-2 rounded-full ${isConnected ? 'bg-green-500' : 'bg-red-500'}`} title={isConnected ? '已连接' : '未连接'}></div>
 
           {/* 手动保存按钮 */}
           {!readOnly && (

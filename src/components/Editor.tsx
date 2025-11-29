@@ -2,17 +2,38 @@
 
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
+import Collaboration from '@tiptap/extension-collaboration'
+import CollaborationCursor from '@tiptap/extension-collaboration-cursor'
+import { WebsocketProvider } from 'y-websocket'
+import * as Y from 'yjs'
 import { useEffect } from 'react'
 
 interface EditorProps {
   content?: string
   onChange?: (content: string) => void
   placeholder?: string
+  onCursorPositionChange?: (position: number) => void
+  documentId: string
+  user: { id: string; name: string }
+  onSelectionChange?: (selection: any) => void
 }
 
-export default function Editor({ content = '', onChange, placeholder = '开始输入...' }: EditorProps) {
+export default function Editor({ content = '', onChange, placeholder = '开始输入...', onCursorPositionChange, documentId, user, onSelectionChange }: EditorProps) {
+  const ydoc = new Y.Doc()
+  const provider = new WebsocketProvider('wss://yjs.dev:443', documentId, ydoc)
+  
   const editor = useEditor({
     extensions: [
+      Collaboration.configure({
+        document: ydoc,
+      }),
+      CollaborationCursor.configure({
+        provider,
+        user: {
+          name: user.name,
+          color: getRandomColor(),
+        },
+      }),
       StarterKit.configure({
         heading: {
           levels: [1, 2, 3, 4, 5, 6],
@@ -26,6 +47,15 @@ export default function Editor({ content = '', onChange, placeholder = '开始�
         onChange(editor.getHTML())
       }
     },
+    onSelectionUpdate: ({ editor }) => {
+      if (onCursorPositionChange) {
+        const position = editor.view.state.selection.from
+        onCursorPositionChange(position)
+      }
+      if (onSelectionChange) {
+        onSelectionChange(editor.view.state.selection)
+      }
+    },
     editorProps: {
       attributes: {
         class: 'prose prose-sm sm:prose-base lg:prose-lg xl:prose-2xl mx-auto focus:outline-none min-h-[300px] p-4',
@@ -33,11 +63,75 @@ export default function Editor({ content = '', onChange, placeholder = '开始�
     },
   })
 
+  // Generate a random color for the user's cursor
+  function getRandomColor() {
+    const colors = ['#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFEAA7', '#DDA0DD', '#F8C291']
+    return colors[Math.floor(Math.random() * colors.length)]
+  }
+
+  // Sync initial content to Y.Doc
   useEffect(() => {
-    if (editor && content !== editor.getHTML()) {
-      editor.commands.setContent(content)
+    const ytext = ydoc.getText('default')
+    if (ytext.toString() !== content) {
+      ytext.delete(0, ytext.length)
+      ytext.insert(0, content)
     }
-  }, [content, editor])
+  }, [ydoc, content])
+
+  // Sync Y.Doc changes to editor
+  useEffect(() => {
+    const ytext = ydoc.getText('default')
+    
+    const updateEditorContent = () => {
+      const newContent = ytext.toString()
+      if (editor && newContent !== editor.getHTML()) {
+        editor.commands.setContent(newContent)
+      }
+      if (onChange) {
+        onChange(newContent)
+      }
+    }
+
+    // Initial sync
+    updateEditorContent()
+
+    // Listen for changes in Y.Doc
+    const handleUpdate = () => {
+      updateEditorContent()
+    }
+    ydoc.on('update', handleUpdate)
+
+    return () => {
+      ydoc.off('update', handleUpdate)
+    }
+  }, [ydoc, editor, onChange])
+
+  // Sync editor content to Y.Doc
+  useEffect(() => {
+    if (editor) {
+      const updateYDoc = () => {
+        const ytext = ydoc.getText('default')
+        const editorContent = editor.getHTML()
+        if (ytext.toString() !== editorContent) {
+          ytext.delete(0, ytext.length)
+          ytext.insert(0, editorContent)
+        }
+      }
+
+      // Listen for editor updates
+      editor.on('update', updateYDoc)
+
+      return () => {
+        editor.off('update', updateYDoc)
+      }
+    }
+  }, [editor, ydoc])
+
+
+
+
+
+
 
   if (!editor) {
     return null

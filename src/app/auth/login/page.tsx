@@ -1,4 +1,51 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import useAuthStore from '@/utils/store/authStore';
+
 export default function LoginPage() {
+  const { user, token, credentials, login, generateCredentials } = useAuthStore();
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+
+  // Generate credentials on page load if not already generated
+  useEffect(() => {
+    if (!credentials) {
+      const creds = generateCredentials();
+      setUsername(creds.username);
+      setPassword(creds.password);
+    } else {
+      setUsername(credentials.username);
+      setPassword(credentials.password);
+    }
+  }, [credentials, generateCredentials]);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+
+    try {
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ username, password })
+      });
+
+      if (!response.ok) {
+        throw new Error('登录失败');
+      }
+
+      const data = await response.json();
+      login(data.token, data.user);
+      window.location.href = '/'; // Redirect to home page after login
+    } catch (err) {
+      setError('登录失败，请检查用户名和密码');
+    }
+  };
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md w-full space-y-8">
@@ -13,20 +60,38 @@ export default function LoginPage() {
             </a>
           </p>
         </div>
-        <form className="mt-8 space-y-6" action="#" method="POST">
+        
+        {/* Generated Credentials Section */}
+        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+          <h3 className="text-sm font-medium text-blue-800 mb-2">自动生成的凭证</h3>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <p className="text-xs text-gray-500">用户名</p>
+              <p className="text-sm font-medium text-gray-900">{username}</p>
+            </div>
+            <div>
+              <p className="text-xs text-gray-500">密码</p>
+              <p className="text-sm font-medium text-gray-900">{password}</p>
+            </div>
+          </div>
+        </div>
+
+        <form className="mt-8 space-y-6" onSubmit={handleLogin}>
           <div className="rounded-md shadow-sm -space-y-px">
             <div>
-              <label htmlFor="email" className="sr-only">
-                邮箱地址
+              <label htmlFor="username" className="sr-only">
+                用户名
               </label>
               <input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="email"
+                id="username"
+                name="username"
+                type="text"
+                autoComplete="username"
                 required
                 className="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-t-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 focus:z-10 sm:text-sm"
-                placeholder="邮箱地址"
+                placeholder="用户名"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
               />
             </div>
             <div>
@@ -41,9 +106,15 @@ export default function LoginPage() {
                 required
                 className="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-b-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 focus:z-10 sm:text-sm"
                 placeholder="密码"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
               />
             </div>
           </div>
+
+          {error && (
+            <div className="text-sm text-red-600">{error}</div>
+          )}
 
           <div className="flex items-center justify-between">
             <div className="flex items-center">

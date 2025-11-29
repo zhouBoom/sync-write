@@ -17,6 +17,10 @@
     "@tiptap/extension-ordered-list": "^3.11.0",
     "@tiptap/react": "^3.11.0",
     "@tiptap/starter-kit": "^3.11.0",
+    "@types/bcrypt": "^6.0.0",
+    "@types/jsonwebtoken": "^9.0.10",
+    "bcrypt": "^6.0.0",
+    "jsonwebtoken": "^9.0.2",
     "next": "16.0.4",
     "react": "19.2.0",
     "react-dom": "19.2.0"

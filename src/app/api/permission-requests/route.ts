@@ -47,6 +47,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: '您已经是该文档的协作者' }, { status: 400 });
     }
 
+    // 检查是否已经存在待处理的权限申请
+    const existingRequests = permissionRequestStorage.getPermissionRequestsByRequesterId(user.id);
+    const hasPendingRequest = existingRequests.some(req => req.documentId === documentId && req.status === 'pending');
+    
+    if (hasPendingRequest) {
+      return NextResponse.json({ error: '您已经提交过该文档的权限申请，请等待所有者审批' }, { status: 400 });
+    }
+
     // 创建权限申请
     const requestRecord = permissionRequestStorage.createPermissionRequest(
       documentId,
@@ -84,6 +92,49 @@ export async function GET(request: Request) {
     }
   } catch (error) {
     console.error('获取权限申请失败:', error);
+    return NextResponse.json({ error: '服务器错误' }, { status: 500 });
+  }
+}
+
+export async function PUT(request: Request) {
+  try {
+    const user = await getUserFromToken(request);
+    if (!user) {
+      return NextResponse.json({ error: '未授权' }, { status: 401 });
+    }
+
+    const { id, status } = await request.json();
+    if (!id || !['approved', 'rejected'].includes(status)) {
+      return NextResponse.json({ error: '缺少必要参数或状态无效' }, { status: 400 });
+    }
+
+    // 获取申请记录，验证当前用户是文档所有者
+    const allRequests = permissionRequestStorage.getAllPermissionRequests();
+    const targetRequest = allRequests.find(req => req.id === id);
+    
+    if (!targetRequest) {
+      return NextResponse.json({ error: '申请不存在' }, { status: 404 });
+    }
+
+    if (targetRequest.ownerUsername !== user.username) {
+      return NextResponse.json({ error: '无权限修改该申请' }, { status: 403 });
+    }
+
+    // 更新申请状态
+    const updatedRequest = permissionRequestStorage.updatePermissionRequestStatus(id, status as 'approved' | 'rejected');
+    
+    // 如果同意申请，将用户添加为文档协作者
+    if (status === 'approved' && updatedRequest) {
+      const document = documentStorage.getDocument(updatedRequest.documentId);
+      if (document && !document.collaborators.includes(updatedRequest.requesterUsername)) {
+        document.collaborators.push(updatedRequest.requesterUsername);
+        documentStorage.saveDocument(document);
+      }
+    }
+
+    return NextResponse.json({ success: true, request: updatedRequest }, { status: 200 });
+  } catch (error) {
+    console.error('更新权限申请失败:', error);
     return NextResponse.json({ error: '服务器错误' }, { status: 500 });
   }
 }

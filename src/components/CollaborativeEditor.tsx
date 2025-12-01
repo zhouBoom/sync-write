@@ -101,9 +101,9 @@ export default function CollaborativeEditor({
     },
   });
 
-  // 自动保存功能
+  // 自动保存到草稿区
   const autoSave = async (content: string) => {
-    console.log('开始自动保存，文档ID:', documentId);
+    console.log('开始自动保存到草稿区，文档ID:', documentId);
     console.log('保存内容长度:', content.length);
     
     try {
@@ -115,7 +115,7 @@ export default function CollaborativeEditor({
         },
         body: JSON.stringify({
           content,
-          title: '协作文档'
+          action: 'updateDraft'
         })
       });
 
@@ -124,27 +124,54 @@ export default function CollaborativeEditor({
       if (response.ok) {
         setSaveStatus('saved');
         setTimeout(() => setSaveStatus('idle'), 2000);
-        console.log('自动保存成功');
+        console.log('自动保存到草稿区成功');
       } else {
         const error = await response.json();
         setSaveStatus('error');
-        console.error('自动保存失败:', error);
-        alert(`保存失败: ${error.error}`);
+        console.error('自动保存到草稿区失败:', error);
+        alert(`草稿保存失败: ${error.error}`);
       }
     } catch (error) {
       setSaveStatus('error');
-      console.error('自动保存网络错误:', error);
-      alert('保存失败，请检查网络连接');
+      console.error('自动保存到草稿区网络错误:', error);
+      alert('草稿保存失败，请检查网络连接');
     }
   };
 
-  // 手动保存
+  // 手动保存（发布草稿到正式文档）
   const handleSave = async () => {
     if (!editor || readOnly) return;
     
     setSaveStatus('saving');
-    const content = editor.getHTML();
-    await autoSave(content);
+    
+    try {
+      const response = await fetch(`/api/documents/${documentId}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          action: 'publishDraft'
+        })
+      });
+
+      if (response.ok) {
+        setSaveStatus('saved');
+        setTimeout(() => setSaveStatus('idle'), 2000);
+        console.log('文档发布成功');
+        alert('文档保存成功');
+      } else {
+        const error = await response.json();
+        setSaveStatus('error');
+        console.error('文档发布失败:', error);
+        alert(`保存失败: ${error.error}`);
+      }
+    } catch (error) {
+      setSaveStatus('error');
+      console.error('文档发布网络错误:', error);
+      alert('保存失败，请检查网络连接');
+    }
   };
 
   // 初始化WebSocket连接

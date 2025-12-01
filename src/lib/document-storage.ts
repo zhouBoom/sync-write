@@ -5,6 +5,9 @@ export interface Document {
   content: string;
   lastModified: string;
   collaborators: string[];
+  status: 'active' | 'deleted';
+  draftContent?: string;
+  draftLastModified?: string;
 }
 
 // 使用全局变量来确保在开发模式下数据持久化
@@ -39,7 +42,8 @@ export const documentStorage = {
       title,
       content: content || '<p>开始写作...</p>',
       lastModified: new Date().toISOString(),
-      collaborators: [username]
+      collaborators: [username],
+      status: 'active'
     };
 
     documents[id] = document;
@@ -69,6 +73,128 @@ export const documentStorage = {
     };
 
     return documents[id];
+  },
+
+  // 更新草稿
+  updateDraft(id: string, content: string, username: string): Document {
+    const documents = getDocumentStore();
+    const document = documents[id];
+    if (!document) {
+      throw new Error('文档不存在');
+    }
+
+    // 检查用户是否有权限编辑
+    if (!document.collaborators.includes(username)) {
+      throw new Error('无权限编辑此文档');
+    }
+
+    // 更新草稿
+    documents[id] = {
+      ...document,
+      draftContent: content,
+      draftLastModified: new Date().toISOString()
+    };
+
+    return documents[id];
+  },
+
+  // 发布草稿（将草稿内容替换为正式内容）
+  publishDraft(id: string, username: string): Document {
+    const documents = getDocumentStore();
+    const document = documents[id];
+    if (!document) {
+      throw new Error('文档不存在');
+    }
+
+    // 检查用户是否有权限编辑
+    if (!document.collaborators.includes(username)) {
+      throw new Error('无权限编辑此文档');
+    }
+
+    // 发布草稿
+    documents[id] = {
+      ...document,
+      content: document.draftContent || document.content,
+      lastModified: new Date().toISOString(),
+      // 发布后清空草稿
+      draftContent: undefined,
+      draftLastModified: undefined
+    };
+
+    return documents[id];
+  },
+
+  // 移动到回收站
+  moveToTrash(id: string, username: string): Document {
+    const documents = getDocumentStore();
+    const document = documents[id];
+    if (!document) {
+      throw new Error('文档不存在');
+    }
+
+    // 检查用户是否有权限编辑
+    if (!document.collaborators.includes(username)) {
+      throw new Error('无权限编辑此文档');
+    }
+
+    // 移动到回收站
+    documents[id] = {
+      ...document,
+      status: 'deleted'
+    };
+
+    return documents[id];
+  },
+
+  // 从回收站恢复
+  restoreFromTrash(id: string, username: string): Document {
+    const documents = getDocumentStore();
+    const document = documents[id];
+    if (!document) {
+      throw new Error('文档不存在');
+    }
+
+    // 检查用户是否有权限编辑
+    if (!document.collaborators.includes(username)) {
+      throw new Error('无权限编辑此文档');
+    }
+
+    // 从回收站恢复
+    documents[id] = {
+      ...document,
+      status: 'active'
+    };
+
+    return documents[id];
+  },
+
+  // 彻底删除文档
+  permanentlyDelete(id: string, username: string): void {
+    const documents = getDocumentStore();
+    const document = documents[id];
+    if (!document) {
+      throw new Error('文档不存在');
+    }
+
+    // 检查用户是否有权限编辑
+    if (!document.collaborators.includes(username)) {
+      throw new Error('无权限编辑此文档');
+    }
+
+    // 彻底删除文档
+    delete documents[id];
+  },
+
+  // 获取所有活动文档
+  getActiveDocuments(): Document[] {
+    const documents = getDocumentStore();
+    return Object.values(documents).filter(doc => doc.status === 'active') as Document[];
+  },
+
+  // 获取所有已删除文档
+  getDeletedDocuments(): Document[] {
+    const documents = getDocumentStore();
+    return Object.values(documents).filter(doc => doc.status === 'deleted') as Document[];
   },
 
   // 获取所有文档（调试用）

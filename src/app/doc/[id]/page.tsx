@@ -15,6 +15,8 @@ interface Document {
   content: string;
   lastModified: string;
   collaborators: string[];
+  draftContent?: string;
+  draftLastModified?: string;
 }
 
 export default function CollaborativeDocumentPage() {
@@ -85,7 +87,8 @@ export default function CollaborativeDocumentPage() {
         if (response.ok) {
           const docData = await response.json();
           setDocument(docData);
-          setContent(docData.content);
+          // 如果存在草稿内容，则优先使用草稿内容
+          setContent(docData.draftContent || docData.content);
         } else {
           const errorData = await response.json();
           
@@ -108,6 +111,7 @@ export default function CollaborativeDocumentPage() {
               if (createResponse.ok) {
                 const newDocData = await createResponse.json();
                 setDocument(newDocData.document);
+                // 新创建的文档没有草稿内容，使用正式内容
                 setContent(newDocData.document.content);
               } else {
                 setError('无法创建新文档');
@@ -166,13 +170,6 @@ export default function CollaborativeDocumentPage() {
   const handleSave = async () => {
     if (!token || !documentId) return;
 
-    // 内容校验
-    const validation = validateContent(content);
-    if (!validation.valid) {
-      alert(`保存失败: ${validation.error}`);
-      return;
-    }
-
     try {
       const response = await fetch(`/api/documents/${documentId}`, {
         method: 'PUT',
@@ -181,8 +178,7 @@ export default function CollaborativeDocumentPage() {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          content,
-          title: document?.title || '协作文档',
+          action: 'publishDraft',
         }),
       });
 

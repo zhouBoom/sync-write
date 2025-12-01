@@ -85,37 +85,17 @@ export default function CollaborativeDocumentPage() {
         if (response.ok) {
           const docData = await response.json();
           setDocument(docData);
-          setContent(docData.content);
+          // 优先加载草稿内容
+          setContent(docData.draftContent || docData.content);
+          setDocumentName(docData.title);
         } else {
           const errorData = await response.json();
           
-          // 如果文档不存在，尝试创建新文档
+          // 如果文档不存在，不自动创建，等待用户手动保存
           if (errorData.error === '文档不存在') {
-            try {
-              const createResponse = await fetch('/api/documents/create', {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  Authorization: `Bearer ${token}`,
-                },
-                body: JSON.stringify({
-                  id: documentId,
-                  title: '新文档',
-                  content: '<p>开始写作...</p>'
-                }),
-              });
-
-              if (createResponse.ok) {
-                const newDocData = await createResponse.json();
-                setDocument(newDocData.document);
-                setContent(newDocData.document.content);
-              } else {
-                setError('无法创建新文档');
-              }
-            } catch (createError) {
-              console.error('创建文档失败:', createError);
-              setError('无法创建新文档');
-            }
+            setContent('<p>开始写作...</p>');
+            setDocumentName('新文档');
+            setDocument(null);
           } else {
             setError(errorData.error || '获取文档失败');
           }
@@ -135,6 +115,29 @@ export default function CollaborativeDocumentPage() {
   const handleContentChange = (newContent: string) => {
     setContent(newContent);
   };
+
+  // 自动保存草稿
+  useEffect(() => {
+    if (!token || !documentId || !content) return;
+
+    // 延迟2秒保存草稿，避免频繁请求
+    const saveDraftTimeout = setTimeout(async () => {
+      try {
+        await fetch(`/api/documents/${documentId}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ draftContent: content }),
+        });
+      } catch (error) {
+        console.error('自动保存草稿失败:', error);
+      }
+    }, 2000);
+
+    return () => clearTimeout(saveDraftTimeout);
+  }, [content, token, documentId]);
 
   // 内容校验函数
   const validateContent = (content: string): { valid: boolean; error?: string } => {
@@ -174,21 +177,43 @@ export default function CollaborativeDocumentPage() {
     }
 
     try {
-      const response = await fetch(`/api/documents/${documentId}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          content,
-          title: document?.title || '协作文档',
-        }),
-      });
+      let response;
+      // 如果文档不存在，创建新文档
+      if (!document) {
+        response = await fetch('/api/documents/create', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            id: documentId,
+            title: documentName,
+            content
+          }),
+        });
+      } else {
+        // 如果文档存在，更新文档
+        response = await fetch(`/api/documents/${documentId}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            content,
+            title: document?.title || documentName,
+          }),
+        });
+      }
 
       if (response.ok) {
         const result = await response.json();
         alert(result.message || '文档保存成功');
+        // 更新本地文档状态
+        if (!document) {
+          setDocument(result.document);
+        }
       } else {
         const errorData = await response.json();
         alert(`保存失败: ${errorData.error}`);

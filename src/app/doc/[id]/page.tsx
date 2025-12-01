@@ -28,6 +28,12 @@ export default function CollaborativeDocumentPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>('');
   const [content, setContent] = useState<string>('');
+  // 保存状态
+  const [isSaving, setIsSaving] = useState(false);
+  const [lastSaved, setLastSaved] = useState<string | null>(null);
+  const [isAutoSaving, setIsAutoSaving] = useState(false);
+  const [showSuccess, setShowSuccess] = useState(false);
+  const [hasDraft, setHasDraft] = useState(false);
   // 新增模态框状态
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [documentName, setDocumentName] = useState(document?.title || '');
@@ -69,25 +75,59 @@ export default function CollaborativeDocumentPage() {
     }
   };
 
-  // 获取文档内容
+  // 获取文档内容或草稿
   useEffect(() => {
     if (!token || !documentId || !user) return;
 
     const fetchDocument = async () => {
       try {
         setLoading(true);
-        const response = await fetch(`/api/documents/${documentId}`, {
+        
+        // 先检查是否有草稿
+        const draftResponse = await fetch(`/api/drafts/${documentId}`, {
           headers: {
             Authorization: `Bearer ${token}`,
           },
         });
 
-        if (response.ok) {
-          const docData = await response.json();
+        if (draftResponse.ok) {
+          const draftData = await draftResponse.json();
+          if (draftData.draft) {
+            // 如果有草稿，先尝试获取正式文档（用于文档信息）
+            try {
+              const docResponse = await fetch(`/api/documents/${documentId}`, {
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                },
+              });
+              if (docResponse.ok) {
+                const docData = await docResponse.json();
+                setDocument(docData);
+              }
+            } catch (docError) {
+              // 如果获取正式文档失败，不影响草稿加载
+            }
+            
+            setContent(draftData.draft.content || '');
+            setHasDraft(true);
+            setLoading(false);
+            return;
+          }
+        }
+
+        // 如果没有草稿，加载正式文档
+        const docResponse = await fetch(`/api/documents/${documentId}`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        if (docResponse.ok) {
+          const docData = await docResponse.json();
           setDocument(docData);
           setContent(docData.content);
         } else {
-          const errorData = await response.json();
+          const errorData = await docResponse.json();
           
           // 如果文档不存在，尝试创建新文档
           if (errorData.error === '文档不存在') {
@@ -121,7 +161,7 @@ export default function CollaborativeDocumentPage() {
           }
         }
       } catch (error) {
-        console.error('获取文档失败:', error);
+        console.error('获取文档内容失败:', error);
         setError('网络错误，无法获取文档');
       } finally {
         setLoading(false);
@@ -135,6 +175,38 @@ export default function CollaborativeDocumentPage() {
   const handleContentChange = (newContent: string) => {
     setContent(newContent);
   };
+
+  // 自动保存到草稿
+  useEffect(() => {
+    if (!token || !documentId || !content) return;
+
+    const timer = setTimeout(async () => {
+      try {
+        setIsAutoSaving(true);
+        const response = await fetch(`/api/drafts/${documentId}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ content }),
+        });
+
+        if (response.ok) {
+          setLastSaved(new Date().toLocaleTimeString());
+          setHasDraft(true);
+        } else {
+          console.error('自动保存草稿失败');
+        }
+      } catch (error) {
+        console.error('自动保存草稿失败:', error);
+      } finally {
+        setIsAutoSaving(false);
+      }
+    }, 3000); // 每3秒自动保存
+
+    return () => clearTimeout(timer);
+  }, [token, documentId, content]);
 
   // 内容校验函数
   const validateContent = (content: string): { valid: boolean; error?: string } => {
@@ -162,7 +234,7 @@ export default function CollaborativeDocumentPage() {
     return { valid: true };
   };
 
-  // 处理保存
+  // 处理保存（保存到正式文档并删除草稿）
   const handleSave = async () => {
     if (!token || !documentId) return;
 
@@ -174,6 +246,7 @@ export default function CollaborativeDocumentPage() {
     }
 
     try {
+      setIsSaving(true);
       const response = await fetch(`/api/documents/${documentId}`, {
         method: 'PUT',
         headers: {
@@ -187,7 +260,19 @@ export default function CollaborativeDocumentPage() {
       });
 
       if (response.ok) {
+        // 删除草稿
+        await fetch(`/api/drafts/${documentId}`, {
+          method: 'DELETE',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
         const result = await response.json();
+        setLastSaved(new Date().toLocaleTimeString());
+        setHasDraft(false);
+        setShowSuccess(true);
+        setTimeout(() => setShowSuccess(false), 2000);
         alert(result.message || '文档保存成功');
       } else {
         const errorData = await response.json();
@@ -196,6 +281,8 @@ export default function CollaborativeDocumentPage() {
     } catch (error) {
       console.error('保存文档失败:', error);
       alert('保存失败，请检查网络连接');
+    } finally {
+      setIsSaving(false);
     }
   };
 

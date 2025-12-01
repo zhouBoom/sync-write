@@ -158,7 +158,7 @@ export default function Editor({ content = '', onChange, placeholder = '开始�
                 : 'bg-white text-gray-700 hover:bg-gray-100'
             }`}
           >
-            " 引用
+            &quot;  引用
           </button>
           <button
             onClick={() => editor.chain().focus().setHorizontalRule().run()}

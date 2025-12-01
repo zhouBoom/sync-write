@@ -78,9 +78,11 @@ export default function DocumentsPage() {
           const data = await response.json();
           // Convert object to array
           const docsArray = Object.values(data.documents);
+          // Filter active documents only
+          const activeDocsArray = docsArray.filter((doc: any) => doc.status === 'active');
           // Sort by last modified
-          docsArray.sort((a, b) => new Date(b.lastModified).getTime() - new Date(a.lastModified).getTime());
-          setDocuments(docsArray);
+          activeDocsArray.sort((a, b) => new Date(b.lastModified).getTime() - new Date(a.lastModified).getTime());
+          setDocuments(activeDocsArray);
         } else {
           const errorData = await response.json();
           setError(errorData.error || '获取文档列表失败');
@@ -95,6 +97,36 @@ export default function DocumentsPage() {
 
     fetchDocuments();
   }, [token, user]);
+
+  // Handle delete document
+  const handleDeleteDocument = async (id: string) => {
+    if (!confirm('确定要将此文档移动到回收站吗？')) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/documents/${id}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ action: 'trash' }),
+      });
+
+      if (response.ok) {
+        // Refresh document list
+        setDocuments(prev => prev.filter(doc => doc.id !== id));
+        alert('文档已移动到回收站');
+      } else {
+        const errorData = await response.json();
+        alert(`删除失败: ${errorData.error}`);
+      }
+    } catch (error) {
+      console.error('删除文档失败:', error);
+      alert('删除失败，请检查网络连接');
+    }
+  };
 
   // Handle edit document
   const handleEditDocument = (doc: Document) => {
@@ -259,19 +291,25 @@ export default function DocumentsPage() {
                           </div>
                         </div>
                         <div className="flex items-center space-x-3">
-                          <button
-                            onClick={() => handleEditDocument(doc)}
-                            className="px-3 py-1 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700"
-                          >
-                            编辑
-                          </button>
-                          <button
-                            onClick={() => handleViewDocument(doc.id)}
-                            className="px-3 py-1 text-sm font-medium text-gray-900 border border-gray-300 rounded-md hover:bg-gray-50"
-                          >
-                            查看
-                          </button>
-                        </div>
+          <button
+            onClick={() => handleEditDocument(doc)}
+            className="px-3 py-1 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700"
+          >
+            编辑
+          </button>
+          <button
+            onClick={() => handleViewDocument(doc.id)}
+            className="px-3 py-1 text-sm font-medium text-gray-900 border border-gray-300 rounded-md hover:bg-gray-50"
+          >
+            查看
+          </button>
+          <button
+            onClick={() => handleDeleteDocument(doc.id)}
+            className="px-3 py-1 text-sm font-medium text-white bg-red-600 rounded-md hover:bg-red-700"
+          >
+            删除
+          </button>
+        </div>
                       </div>
                     </li>
                   ))}

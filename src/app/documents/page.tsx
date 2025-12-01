@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import PermissionRequestModal from '@/components/PermissionRequestModal';
 
 interface Document {
   id: string;
@@ -23,6 +24,8 @@ export default function DocumentsPage() {
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>('');
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [selectedDocument, setSelectedDocument] = useState<Document | null>(null);
 
   // Check login status
   useEffect(() => {
@@ -94,13 +97,49 @@ export default function DocumentsPage() {
   }, [token, user]);
 
   // Handle edit document
-  const handleEditDocument = (id: string) => {
-    router.push(`/doc/${id}`);
+  const handleEditDocument = (doc: Document) => {
+    // 检查用户是否是协作者
+    if (doc.collaborators.includes(user?.username || '')) {
+      router.push(`/doc/${doc.id}`);
+    } else {
+      // 不是协作者，弹出权限申请弹窗
+      setSelectedDocument(doc);
+      setIsModalOpen(true);
+    }
   };
 
   // Handle view document
   const handleViewDocument = (id: string) => {
     router.push(`/doc/${id}?view=1`);
+  };
+
+  // Handle permission request submission
+  const handlePermissionRequestSubmit = async (reason: string) => {
+    if (!selectedDocument || !user) return;
+
+    try {
+      const response = await fetch('/api/permission-requests', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          documentId: selectedDocument.id,
+          reason,
+        }),
+      });
+
+      if (response.ok) {
+        alert('权限申请已提交，请等待文档所有者批准');
+      } else {
+        const errorData = await response.json();
+        alert(errorData.error || '申请提交失败');
+      }
+    } catch (error) {
+      console.error('提交权限申请失败:', error);
+      alert('网络错误，申请提交失败');
+    }
   };
 
   if (loading) {
@@ -144,6 +183,14 @@ export default function DocumentsPage() {
   }
 
   return (
+    <>
+      <PermissionRequestModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        onSubmit={handlePermissionRequestSubmit}
+        documentTitle={selectedDocument?.title || ''}
+        ownerUsername={selectedDocument?.collaborators[0] || ''}
+      />
     <div className="min-h-screen bg-gray-50">
       {/* 顶部导航栏 */}
       <nav className="bg-white shadow-sm border-b">
@@ -201,7 +248,7 @@ export default function DocumentsPage() {
                       <div className="flex items-center justify-between">
                         <div className="flex items-center">
                           <div className="ml-4">
-                            <h4 className="text-sm font-medium text-gray-900 hover:text-blue-600 cursor-pointer" onClick={() => handleEditDocument(doc.id)}>
+                            <h4 className="text-sm font-medium text-gray-900 hover:text-blue-600 cursor-pointer" onClick={() => handleEditDocument(doc)}>
                               {doc.title}
                             </h4>
                             <div className="mt-1 flex items-center text-xs text-gray-500">
@@ -213,7 +260,7 @@ export default function DocumentsPage() {
                         </div>
                         <div className="flex items-center space-x-3">
                           <button
-                            onClick={() => handleEditDocument(doc.id)}
+                            onClick={() => handleEditDocument(doc)}
                             className="px-3 py-1 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700"
                           >
                             编辑
@@ -235,5 +282,6 @@ export default function DocumentsPage() {
         </div>
       </main>
     </div>
+    </>
   );
 }

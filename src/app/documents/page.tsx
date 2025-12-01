@@ -78,9 +78,11 @@ export default function DocumentsPage() {
           const data = await response.json();
           // Convert object to array
           const docsArray = Object.values(data.documents);
+          // 过滤出活动文档（未删除的）
+          const activeDocs = docsArray.filter(doc => doc.status === 'active');
           // Sort by last modified
-          docsArray.sort((a, b) => new Date(b.lastModified).getTime() - new Date(a.lastModified).getTime());
-          setDocuments(docsArray);
+          activeDocs.sort((a, b) => new Date(b.lastModified).getTime() - new Date(a.lastModified).getTime());
+          setDocuments(activeDocs);
         } else {
           const errorData = await response.json();
           setError(errorData.error || '获取文档列表失败');
@@ -111,6 +113,40 @@ export default function DocumentsPage() {
   // Handle view document
   const handleViewDocument = (id: string) => {
     router.push(`/doc/${id}?view=1`);
+  };
+
+  // Handle delete document (move to trash)
+  const handleDeleteDocument = async (id: string) => {
+    // 使用更可靠的方式确认删除操作
+    const userConfirmed = window.confirm('确定要删除此文档吗？删除后可以在回收站中恢复。');
+    
+    if (!userConfirmed) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/documents/${id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          action: 'moveToTrash'
+        }),
+      });
+
+      if (response.ok) {
+        // 重新加载文档列表
+        window.location.reload();
+      } else {
+        const errorData = await response.json();
+        alert(`删除失败: ${errorData.error}`);
+      }
+    } catch (error) {
+      console.error('删除文档失败:', error);
+      alert('删除失败，请检查网络连接');
+    }
   };
 
   // Handle permission request submission
@@ -270,6 +306,16 @@ export default function DocumentsPage() {
                             className="px-3 py-1 text-sm font-medium text-gray-900 border border-gray-300 rounded-md hover:bg-gray-50"
                           >
                             查看
+                          </button>
+                          <button
+                            onClick={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              handleDeleteDocument(doc.id);
+                            }}
+                            className="px-3 py-1 text-sm font-medium text-white bg-red-600 rounded-md hover:bg-red-700"
+                          >
+                            删除
                           </button>
                         </div>
                       </div>

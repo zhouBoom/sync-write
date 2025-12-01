@@ -9,6 +9,7 @@ interface Document {
   content: string;
   lastModified: string;
   collaborators: string[];
+  status: 'active' | 'deleted';
 }
 
 interface User {
@@ -75,9 +76,11 @@ export default function TrashPage() {
           const data = await response.json();
           // Convert object to array
           const docsArray = Object.values(data.documents);
+          // 过滤出已删除的文档
+          const deletedDocs = docsArray.filter(doc => doc.status === 'deleted');
           // Sort by last modified
-          docsArray.sort((a, b) => new Date(b.lastModified).getTime() - new Date(a.lastModified).getTime());
-          setDocuments(docsArray);
+          deletedDocs.sort((a, b) => new Date(b.lastModified).getTime() - new Date(a.lastModified).getTime());
+          setDocuments(deletedDocs);
         } else {
           const errorData = await response.json();
           setError(errorData.error || '获取文档列表失败');
@@ -94,15 +97,64 @@ export default function TrashPage() {
   }, [token, user]);
 
   // Handle restore document
-  const handleRestoreDocument = (id: string) => {
-    // TODO: Implement restore functionality
-    alert('恢复文档功能尚未实现');
+  const handleRestoreDocument = async (id: string) => {
+    try {
+      const response = await fetch(`/api/documents/${id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          action: 'restoreFromTrash'
+        }),
+      });
+
+      if (response.ok) {
+        // 重新加载回收站列表
+        window.location.reload();
+      } else {
+        const errorData = await response.json();
+        alert(`恢复失败: ${errorData.error}`);
+      }
+    } catch (error) {
+      console.error('恢复文档失败:', error);
+      alert('恢复失败，请检查网络连接');
+    }
   };
 
   // Handle permanently delete document
-  const handlePermanentlyDeleteDocument = (id: string) => {
-    // TODO: Implement permanently delete functionality
-    alert('永久删除文档功能尚未实现');
+  const handlePermanentlyDeleteDocument = async (id: string) => {
+    // 使用更可靠的方式确认永久删除操作
+    const userConfirmed = window.confirm('确定要永久删除此文档吗？此操作不可恢复。');
+    
+    if (!userConfirmed) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/documents/${id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          action: 'permanentlyDelete'
+        }),
+      });
+
+      if (response.ok) {
+        // 重新加载回收站列表
+        window.location.reload();
+      } else {
+        const errorData = await response.json();
+        alert(`删除失败: ${errorData.error}`);
+      }
+    } catch (error) {
+      console.error('永久删除文档失败:', error);
+      alert('删除失败，请检查网络连接');
+    }
   };
 
   if (loading) {

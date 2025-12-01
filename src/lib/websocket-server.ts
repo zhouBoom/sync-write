@@ -3,7 +3,18 @@ import { Server as SocketIOServer } from 'socket.io';
 
 // 存储文档房间和用户连接
 const documentRooms = new Map<string, Set<string>>();
-const userConnections = new Map<string, { socketId: string; username: string; documentId: string }>();
+const userConnections = new Map<string, { socketId: string; username: string; documentId: string; color: string }>();
+
+// 生成随机颜色
+function generateRandomColor(): string {
+  const colors = [
+    '#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA07A',
+    '#98D8C8', '#F7DC6F', '#BB8FCE', '#85C1E9',
+    '#F8B739', '#52B788', '#E74C3C', '#3498DB',
+    '#2ECC71', '#F39C12', '#9B59B6', '#1ABC9C'
+  ];
+  return colors[Math.floor(Math.random() * colors.length)];
+}
 
 export function createWebSocketServer(port: number = 3002) {
   const server = createServer();
@@ -34,46 +45,59 @@ export function createWebSocketServer(port: number = 3002) {
     console.log(`用户认证成功 - ID: ${userId}, 用户名: ${username}`);
 
     // 用户加入文档房间
-    socket.on('join-document', (data: { documentId: string; username: string; userId: string }) => {
-      const { documentId, username, userId } = data;
-      
-      socket.join(documentId);
-      
-      // 存储用户连接信息
-      userConnections.set(socket.id, {
-        socketId: socket.id,
-        username,
-        documentId
-      });
+      socket.on('join-document', (data: { documentId: string; username: string; userId: string }) => {
+        const { documentId, username, userId } = data;
+        
+        socket.join(documentId);
+        
+        // 检查是否已有相同userId的用户连接到该文档
+        const existingUser = Array.from(userConnections.values())
+          .find(user => user.userId === userId && user.documentId === documentId);
+        
+        if (existingUser) {
+          // 如果已有相同userId的用户连接，移除旧连接
+          const oldSocketId = existingUser.socketId;
+          userConnections.delete(oldSocketId);
+          if (documentRooms.has(documentId)) {
+            documentRooms.get(documentId)!.delete(oldSocketId);
+          }
+        }
+        
+        // 存储用户连接信息
+        userConnections.set(socket.id, {
+          socketId: socket.id,
+          userId: userId,
+          username,
+          documentId,
+          color: generateRandomColor()
+        });
 
-      // 添加到文档房间
-      if (!documentRooms.has(documentId)) {
-        documentRooms.set(documentId, new Set());
-      }
-      documentRooms.get(documentId)!.add(socket.id);
+        // 添加到文档房间
+        if (!documentRooms.has(documentId)) {
+          documentRooms.set(documentId, new Set());
+        }
+        documentRooms.get(documentId)!.add(socket.id);
 
-      console.log(`用户 ${username} 加入文档 ${documentId}`);
+        console.log(`用户 ${username} 加入文档 ${documentId}`);
 
-      // 通知其他用户有新用户加入
-      socket.to(documentId).emit('user-joined', {
-        users: Array.from(documentRooms.get(documentId) || [])
+        // 获取当前房间内的所有用户，并去重
+        const roomUsers = Array.from(documentRooms.get(documentId) || [])
           .map(socketId => {
             const user = userConnections.get(socketId);
-            return user ? { id: user.socketId, username: user.username } : null;
+            return user ? { id: user.userId, username: user.username, color: user.color } : null;
           })
           .filter(Boolean)
+          // 按userId去重
+          .filter((user, index, self) => 
+            index === self.findIndex((u) => u.id === user.id)
+          );
+
+        // 通知其他用户有新用户加入
+        socket.to(documentId).emit('user-joined', { users: roomUsers });
+
+        // 发送当前在线用户列表给新用户
+        socket.emit('users-list', { users: roomUsers });
       });
-
-      // 发送当前在线用户列表给新用户
-      const roomUsers = Array.from(documentRooms.get(documentId) || [])
-        .map(socketId => {
-          const user = userConnections.get(socketId);
-          return user ? { id: user.socketId, username: user.username } : null;
-        })
-        .filter(Boolean);
-
-      socket.emit('users-list', { users: roomUsers });
-    });
 
     // 处理内容更新
     socket.on('content-update', (data: { documentId: string; content: string; userId: string }) => {
@@ -142,7 +166,7 @@ export function createWebSocketServer(port: number = 3002) {
           users: Array.from(documentRooms.get(documentId) || [])
             .map(socketId => {
               const user = userConnections.get(socketId);
-              return user ? { id: user.socketId, username: user.username } : null;
+              return user ? { id: user.userId, username: user.username, color: user.color } : null;
             })
             .filter(Boolean)
         });

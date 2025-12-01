@@ -2,8 +2,16 @@ import { createServer } from 'http';
 import { Server as SocketIOServer } from 'socket.io';
 
 // 存储文档房间和用户连接
+interface UserConnection {
+  socketId: string;
+  username: string;
+  userId: string;
+  documentId: string;
+  color?: string;
+}
+
 const documentRooms = new Map<string, Set<string>>();
-const userConnections = new Map<string, { socketId: string; username: string; documentId: string }>();
+const userConnections = new Map<string, UserConnection>();
 
 export function createWebSocketServer(port: number = 3002) {
   const server = createServer();
@@ -19,32 +27,52 @@ export function createWebSocketServer(port: number = 3002) {
   console.log('WebSocket服务器初始化...');
 
   // 处理Socket连接
-  io.on('connection', (socket) => {
-    console.log('用户连接:', socket.id);
-    console.log('认证信息:', socket.handshake.auth);
-    
-    // 验证认证信息
-    const { token, userId, username } = socket.handshake.auth;
-    if (!token || !userId || !username) {
-      console.log('缺少认证信息，断开连接');
-      socket.disconnect();
-      return;
-    }
-    
-    console.log(`用户认证成功 - ID: ${userId}, 用户名: ${username}`);
-
-    // 用户加入文档房间
-    socket.on('join-document', (data: { documentId: string; username: string; userId: string }) => {
-      const { documentId, username, userId } = data;
+    io.on('connection', (socket) => {
+      console.log('用户连接:', socket.id);
+      console.log('认证信息:', socket.handshake.auth);
       
-      socket.join(documentId);
+      // 验证认证信息
+      const { token, userId, username } = socket.handshake.auth;
+      if (!token || !userId || !username) {
+        console.log('缺少认证信息，断开连接');
+        socket.disconnect();
+        return;
+      }
       
-      // 存储用户连接信息
+      console.log(`用户认证成功 - ID: ${userId}, 用户名: ${username}`);
+      
+      // 存储用户基本信息
       userConnections.set(socket.id, {
         socketId: socket.id,
         username,
-        documentId
+        userId,
+        documentId: '' // 稍后在join-document时设置
       });
+
+    // 用户加入文档房间
+      socket.on('join-document', (data: { documentId: string; username: string; userId: string; color?: string }) => {
+        const { documentId, username, userId, color } = data;
+        
+        // 如果用户之前在其他文档中，先离开
+        const existingUser = userConnections.get(socket.id);
+        if (existingUser && existingUser.documentId && existingUser.documentId !== documentId) {
+          socket.leave(existingUser.documentId);
+          // 从旧文档房间中移除
+          if (documentRooms.has(existingUser.documentId)) {
+            documentRooms.get(existingUser.documentId)!.delete(socket.id);
+          }
+        }
+        
+        socket.join(documentId);
+        
+        // 更新用户连接信息
+        userConnections.set(socket.id, {
+          socketId: socket.id,
+          username,
+          userId,
+          documentId,
+          color
+        });
 
       // 添加到文档房间
       if (!documentRooms.has(documentId)) {
@@ -59,7 +87,11 @@ export function createWebSocketServer(port: number = 3002) {
         users: Array.from(documentRooms.get(documentId) || [])
           .map(socketId => {
             const user = userConnections.get(socketId);
-            return user ? { id: user.socketId, username: user.username } : null;
+            return user ? { 
+              id: user.userId, 
+              username: user.username,
+              color: user.color 
+            } : null;
           })
           .filter(Boolean)
       });
@@ -68,7 +100,11 @@ export function createWebSocketServer(port: number = 3002) {
       const roomUsers = Array.from(documentRooms.get(documentId) || [])
         .map(socketId => {
           const user = userConnections.get(socketId);
-          return user ? { id: user.socketId, username: user.username } : null;
+          return user ? { 
+            id: user.userId, 
+            username: user.username,
+            color: user.color 
+          } : null;
         })
         .filter(Boolean);
 
@@ -119,38 +155,83 @@ export function createWebSocketServer(port: number = 3002) {
       });
     });
 
-    // 处理断开连接
-    socket.on('disconnect', () => {
-      console.log('用户断开连接:', socket.id);
-      
-      const userInfo = userConnections.get(socket.id);
-      if (userInfo) {
-        const { documentId, username } = userInfo;
+    // 处理用户主动离开文档
+      socket.on('leave-document', (data: { documentId: string; userId: string }) => {
+        const { documentId } = data;
+        const userInfo = userConnections.get(socket.id);
         
-        // 从文档房间中移除
-        if (documentRooms.has(documentId)) {
-          documentRooms.get(documentId)!.delete(socket.id);
+        if (userInfo && userInfo.documentId === documentId) {
+          console.log(`用户 ${userInfo.username} 离开文档 ${documentId}`);
           
-          // 如果房间为空，删除房间
-          if (documentRooms.get(documentId)!.size === 0) {
-            documentRooms.delete(documentId);
+          // 离开socket房间
+          socket.leave(documentId);
+          
+          // 从文档房间中移除
+          if (documentRooms.has(documentId)) {
+            documentRooms.get(documentId)!.delete(socket.id);
+            
+            // 如果房间为空，删除房间
+            if (documentRooms.get(documentId)!.size === 0) {
+              documentRooms.delete(documentId);
+            }
           }
-        }
 
-        // 通知其他用户有用户离开
-        socket.to(documentId).emit('user-left', {
-          users: Array.from(documentRooms.get(documentId) || [])
-            .map(socketId => {
-              const user = userConnections.get(socketId);
-              return user ? { id: user.socketId, username: user.username } : null;
-            })
-            .filter(Boolean)
-        });
+          // 通知其他用户有用户离开
+          socket.to(documentId).emit('user-left', {
+            users: Array.from(documentRooms.get(documentId) || [])
+              .map(socketId => {
+                const user = userConnections.get(socketId);
+                return user ? { 
+                  id: user.userId, 
+                  username: user.username,
+                  color: user.color 
+                } : null;
+              })
+              .filter(Boolean)
+          });
+
+          // 清除用户的文档信息
+          userInfo.documentId = '';
+          userConnections.set(socket.id, userInfo);
+        }
+      });
+
+      // 处理断开连接
+      socket.on('disconnect', () => {
+        console.log('用户断开连接:', socket.id);
+        
+        const userInfo = userConnections.get(socket.id);
+        if (userInfo && userInfo.documentId) {
+          const { documentId, username, userId } = userInfo;
+          
+          // 从文档房间中移除
+          if (documentRooms.has(documentId)) {
+            documentRooms.get(documentId)!.delete(socket.id);
+            
+            // 如果房间为空，删除房间
+            if (documentRooms.get(documentId)!.size === 0) {
+              documentRooms.delete(documentId);
+            }
+          }
+
+          // 通知其他用户有用户离开
+          socket.to(documentId).emit('user-left', {
+            users: Array.from(documentRooms.get(documentId) || [])
+              .map(socketId => {
+                const user = userConnections.get(socketId);
+                return user ? { 
+                  id: user.userId, 
+                  username: user.username,
+                  color: user.color 
+                } : null;
+              })
+              .filter(Boolean)
+          });
+        }
 
         // 删除用户连接信息
         userConnections.delete(socket.id);
-      }
-    });
+      });
   });
 
   // 启动服务器

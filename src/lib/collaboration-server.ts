@@ -4,6 +4,7 @@ import { Server as HTTPServer } from 'http';
 interface User {
   id: string;
   username: string;
+  color: string;
   socketId: string;
   cursor?: { x: number; y: number };
   selection?: { from: number; to: number };
@@ -35,8 +36,8 @@ export class CollaborationServer {
       console.log('用户连接:', socket.id);
 
       // 加入文档房间
-      socket.on('join-document', (data: { documentId: string; userId: string; username: string }) => {
-        const { documentId, userId, username } = data;
+        socket.on('join-document', (data: { documentId: string; userId: string; username: string; color: string }) => {
+        const { documentId, userId, username, color } = data;
         
         // 创建或获取房间
         if (!this.rooms.has(documentId)) {
@@ -53,6 +54,7 @@ export class CollaborationServer {
         const user: User = {
           id: userId,
           username,
+          color,
           socketId: socket.id
         };
         room.users.set(socket.id, user);
@@ -64,9 +66,11 @@ export class CollaborationServer {
         socket.to(documentId).emit('user-joined', {
           userId,
           username,
+          color,
           users: Array.from(room.users.values()).map(u => ({
             id: u.id,
-            username: u.username
+            username: u.username,
+            color: u.color
           }))
         });
 
@@ -74,7 +78,8 @@ export class CollaborationServer {
         socket.emit('users-list', {
           users: Array.from(room.users.values()).map(u => ({
             id: u.id,
-            username: u.username
+            username: u.username,
+            color: u.color
           }))
         });
 
@@ -159,7 +164,8 @@ export class CollaborationServer {
               username: user.username,
               users: Array.from(room.users.values()).map(u => ({
                 id: u.id,
-                username: u.username
+                username: u.username,
+                color: u.color
               }))
             });
             

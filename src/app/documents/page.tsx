@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import PermissionRequestModal from '@/components/PermissionRequestModal';
 
 interface Document {
   id: string;
@@ -9,6 +10,7 @@ interface Document {
   content: string;
   lastModified: string;
   collaborators: string[];
+  owner: string;
 }
 
 interface User {
@@ -23,6 +25,8 @@ export default function DocumentsPage() {
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>('');
+  const [selectedDocument, setSelectedDocument] = useState<Document | null>(null);
+  const [showPermissionModal, setShowPermissionModal] = useState(false);
 
   // Check login status
   useEffect(() => {
@@ -73,8 +77,8 @@ export default function DocumentsPage() {
 
         if (response.ok) {
           const data = await response.json();
-          // Convert object to array
-          const docsArray = Object.values(data.documents);
+          // Convert object to array and cast to Document[]
+          const docsArray = Object.values(data.documents) as Document[];
           // Sort by last modified
           docsArray.sort((a, b) => new Date(b.lastModified).getTime() - new Date(a.lastModified).getTime());
           setDocuments(docsArray);
@@ -101,6 +105,41 @@ export default function DocumentsPage() {
   // Handle view document
   const handleViewDocument = (id: string) => {
     router.push(`/doc/${id}?view=1`);
+  };
+
+  // Handle document click
+  const handleDocumentClick = (doc: Document) => {
+    setSelectedDocument(doc);
+    setShowPermissionModal(true);
+  };
+
+  // Handle submit permission request
+  const handleSubmitPermissionRequest = async () => {
+    if (!selectedDocument || !token) return;
+
+    try {
+      const response = await fetch('/api/documents/request-permission', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          documentId: selectedDocument.id,
+        }),
+      });
+
+      if (response.ok) {
+        setShowPermissionModal(false);
+        alert('权限申请已提交');
+      } else {
+        const errorData = await response.json();
+        alert(errorData.error || '权限申请失败');
+      }
+    } catch (error) {
+      console.error('权限申请失败:', error);
+      alert('网络错误，无法提交权限申请');
+    }
   };
 
   if (loading) {
@@ -176,7 +215,7 @@ export default function DocumentsPage() {
       </nav>
 
       {/* 主要内容区域 */}
-      <main className="max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
+      <main className="flex-1 py-8 px-4 sm:px-6 lg:px-8">
         <div className="bg-white rounded-lg shadow-sm">
           <div className="px-4 py-5 sm:px-6">
             <h3 className="text-lg leading-6 font-medium text-gray-900">文档列表</h3>
@@ -194,42 +233,71 @@ export default function DocumentsPage() {
                 </p>
               </div>
             ) : (
-              <div className="flow-root">
-                <ul role="list" className="divide-y divide-gray-200">
-                  {documents.map((doc) => (
-                    <li key={doc.id} className="py-4 sm:py-5 sm:px-6">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center">
-                          <div className="ml-4">
-                            <h4 className="text-sm font-medium text-gray-900 hover:text-blue-600 cursor-pointer" onClick={() => handleEditDocument(doc.id)}>
-                              {doc.title}
-                            </h4>
-                            <div className="mt-1 flex items-center text-xs text-gray-500">
-                              <span>最后修改于: {new Date(doc.lastModified).toLocaleString('zh-CN')}</span>
-                              <span className="mx-2">·</span>
-                              <span>协作者: {doc.collaborators.join(', ')}</span>
+              <>
+                <div className="flow-root">
+                  <ul role="list" className="divide-y divide-gray-200">
+                    {documents.map((doc) => {
+                      return (
+                        <li key={doc.id} className="py-4 sm:py-5 sm:px-6 hover:bg-gray-50 cursor-pointer">
+                          <div className="flex items-center justify-between" onClick={() => handleDocumentClick(doc)}>
+                            <div className="flex items-center">
+                              <div className="flex-shrink-0">
+                                <div className="w-12 h-12 bg-blue-100 rounded-md flex items-center justify-center">
+                                  <span className="text-blue-600 text-xl">📄</span>
+                                </div>
+                              </div>
+                              <div className="ml-4">
+                                <h4 className="text-lg font-medium text-gray-900">
+                                  {doc.title}
+                                </h4>
+                                <p className="text-sm text-gray-500">
+                                  最后修改: {new Date(doc.lastModified).toLocaleString()}
+                                </p>
+                                <p className="text-sm text-gray-500">
+                                所有者: {doc.owner}
+                              </p>
+                                <p className="text-sm text-gray-500">
+                                  协作者: {doc.collaborators.join(', ')}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex items-center space-x-3">
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation(); // 阻止事件冒泡
+                                  handleViewDocument(doc.id);
+                                }}
+                                className="text-gray-500 hover:text-gray-700 px-3 py-2 rounded-md text-sm font-medium"
+                              >
+                                查看
+                              </button>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation(); // 阻止事件冒泡
+                                  handleDocumentClick(doc);
+                                }}
+                                className="bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700"
+                              >
+                                编辑
+                              </button>
                             </div>
                           </div>
-                        </div>
-                        <div className="flex items-center space-x-3">
-                          <button
-                            onClick={() => handleEditDocument(doc.id)}
-                            className="px-3 py-1 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700"
-                          >
-                            编辑
-                          </button>
-                          <button
-                            onClick={() => handleViewDocument(doc.id)}
-                            className="px-3 py-1 text-sm font-medium text-gray-900 border border-gray-300 rounded-md hover:bg-gray-50"
-                          >
-                            查看
-                          </button>
-                        </div>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+
+                {selectedDocument && showPermissionModal && (
+                  <PermissionRequestModal
+                    isOpen={showPermissionModal}
+                    onClose={() => setShowPermissionModal(false)}
+                    documentId={selectedDocument.id}
+                    documentTitle={selectedDocument.title}
+                    onSubmit={handleSubmitPermissionRequest}
+                  />
+                )}
+              </>
             )}
           </div>
         </div>

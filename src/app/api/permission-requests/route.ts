@@ -87,3 +87,62 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: '服务器错误' }, { status: 500 });
   }
 }
+
+export async function PUT(request: Request) {
+  try {
+    const user = await getUserFromToken(request);
+    if (!user) {
+      return NextResponse.json({ error: '未授权' }, { status: 401 });
+    }
+
+    const { id, status } = await request.json();
+    if (!id || !status || !['approved', 'rejected'].includes(status)) {
+      return NextResponse.json({ error: '缺少必要参数或参数无效' }, { status: 400 });
+    }
+
+    // 获取权限申请
+    const requestRecord = permissionRequestStorage.getAllPermissionRequests().find(r => r.id === id);
+    if (!requestRecord) {
+      return NextResponse.json({ error: '权限申请不存在' }, { status: 404 });
+    }
+
+    // 检查当前用户是否是文档所有者
+    if (requestRecord.ownerUsername !== user.username) {
+      return NextResponse.json({ error: '无权限处理此申请' }, { status: 403 });
+    }
+
+    // 检查申请是否已经处理
+    if (requestRecord.status !== 'pending') {
+      return NextResponse.json({ error: '此申请已经处理过了' }, { status: 400 });
+    }
+
+    // 更新权限申请状态
+    const updatedRequest = permissionRequestStorage.updatePermissionRequestStatus(id, status as 'approved' | 'rejected');
+    if (!updatedRequest) {
+      return NextResponse.json({ error: '更新申请状态失败' }, { status: 500 });
+    }
+
+    // 如果同意申请，将申请人添加到文档的协作者列表中
+    if (status === 'approved') {
+      const document = documentStorage.getDocument(requestRecord.documentId);
+      if (document) {
+        // 确保协作者列表中没有重复的用户
+        if (!document.collaborators.includes(requestRecord.requesterUsername)) {
+          document.collaborators.push(requestRecord.requesterUsername);
+          // 更新文档的协作者列表
+          documentStorage.updateDocument(
+            requestRecord.documentId,
+            document.title,
+            document.content,
+            user.username
+          );
+        }
+      }
+    }
+
+    return NextResponse.json({ success: true, request: updatedRequest }, { status: 200 });
+  } catch (error) {
+    console.error('处理权限申请失败:', error);
+    return NextResponse.json({ error: '服务器错误' }, { status: 500 });
+  }
+}

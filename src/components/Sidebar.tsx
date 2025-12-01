@@ -3,11 +3,12 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { HomeIcon, DocumentIcon, TrashIcon, Bars3Icon, XMarkIcon } from '@heroicons/react/24/outline';
+import { HomeIcon, DocumentIcon, TrashIcon, Bars3Icon, XMarkIcon, ShieldCheckIcon } from '@heroicons/react/24/outline';
 
 const menuItems = [
   { name: '首页', path: '/', icon: HomeIcon },
   { name: '文档列表', path: '/documents', icon: DocumentIcon },
+  { name: '权限审批', path: '/permission-requests', icon: ShieldCheckIcon },
   { name: '回收站', path: '/trash', icon: TrashIcon },
 ];
 

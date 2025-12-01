@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import CollaborativeEditor from '@/components/CollaborativeEditor';
+import Sidebar from '@/components/Sidebar';
+import PermissionRequestModal from '@/components/PermissionRequestModal';
 
 interface User {
   id: string;
@@ -32,6 +34,9 @@ export default function CollaborativeDocumentPage() {
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [documentName, setDocumentName] = useState(document?.title || '');
   const [nameError, setNameError] = useState('');
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [showPermissionRequestModal, setShowPermissionRequestModal] = useState(false);
+  const [hasEditPermission, setHasEditPermission] = useState(false);
 
   // 检查登录状态
   useEffect(() => {
@@ -44,6 +49,17 @@ export default function CollaborativeDocumentPage() {
     setToken(savedToken);
     fetchUserInfo(savedToken);
   }, [router]);
+
+  // 检查文档权限
+  useEffect(() => {
+    if (!user || !document) return;
+    
+    // 模拟权限检查逻辑 - 这里假设文档所有者是第一个协作者
+    const isOwner = document.collaborators && document.collaborators.length > 0 && document.collaborators[0] === user.username;
+    const isCollaborator = document.collaborators && document.collaborators.includes(user.username);
+    
+    setHasEditPermission(isOwner || isCollaborator);
+  }, [user, document]);
 
   // 获取用户信息
   const fetchUserInfo = async (token: string) => {
@@ -61,8 +77,7 @@ export default function CollaborativeDocumentPage() {
         // 令牌无效，跳转到登录页
         localStorage.removeItem('token');
         router.push('/auth/login?redirect=' + encodeURIComponent(window.location.pathname));
-      }
-    } catch (error) {
+  } catch (error) {
       console.error('获取用户信息失败:', error);
       localStorage.removeItem('token');
       router.push('/auth/login?redirect=' + encodeURIComponent(window.location.pathname));
@@ -266,6 +281,11 @@ export default function CollaborativeDocumentPage() {
     router.push('/');
   };
 
+  // Toggle sidebar collapse
+  const toggleSidebar = () => {
+    setIsSidebarCollapsed(!isSidebarCollapsed);
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
@@ -275,9 +295,13 @@ export default function CollaborativeDocumentPage() {
         </div>
       </div>
     );
+}
+}
+}
+}
   }
 
-  if (error) {
+if (error) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center">
@@ -306,17 +330,24 @@ export default function CollaborativeDocumentPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* 顶部导航栏 */}
-      <nav className="bg-white shadow-sm border-b">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
+    <div className="flex h-screen overflow-hidden">
+      {/* 左侧菜单 */}
+      <Sidebar 
+        isCollapsed={isSidebarCollapsed} 
+        onToggleCollapse={toggleSidebar} 
+      />
+
+      {/* 主要内容区域 */}
+      <div className={`flex-1 flex flex-col overflow-hidden transition-all duration-300 ease-in-out ${isSidebarCollapsed ? 'ml-16' : 'ml-64'}`}>
+        {/* 顶部导航栏 */}
+        <nav className="bg-white shadow-sm border-b h-16">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-full flex items-center">
             <div className="flex items-center">
               <h1 className="text-2xl font-bold text-gray-900 mr-4">SyncWrite</h1>
               <span className="text-gray-500">|</span>
-              <span className="ml-4 text-gray-700">{document.title}</span>
+              <span className="ml-4 text-gray-700 truncate max-w-[200px]">{document.title}</span>
             </div>
-            <div className="flex items-center space-x-4">
+            <div className="ml-auto flex items-center space-x-4">
               <button
                 onClick={() => router.push('/documents')}
                 className="text-gray-500 hover:text-gray-700 px-3 py-2 rounded-md text-sm font-medium"
@@ -326,12 +357,21 @@ export default function CollaborativeDocumentPage() {
               <span className="text-gray-600 text-sm">
                 欢迎, {user.username}
               </span>
-              <button
-                onClick={handleOpenSaveModal}
-                className="bg-green-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-green-700"
-              >
-                保存文档
-              </button>
+              {hasEditPermission ? (
+                <button
+                  onClick={handleOpenSaveModal}
+                  className="bg-green-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-green-700"
+                >
+                  保存文档
+                </button>
+              ) : (
+                <button
+                  onClick={() => setShowPermissionRequestModal(true)}
+                  className="bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700"
+                >
+                  申请权限
+                </button>
+              )}
               <button
                 onClick={handleLogout}
                 className="text-gray-500 hover:text-gray-700 px-3 py-2 rounded-md text-sm font-medium"
@@ -340,11 +380,10 @@ export default function CollaborativeDocumentPage() {
               </button>
             </div>
           </div>
-        </div>
-      </nav>
+        </nav>
 
-      {/* 主要内容区域 */}
-      <main className="max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
+        {/* 主要内容区域 */}
+        <main className="flex-1 overflow-y-auto p-6">
         <div className="bg-white rounded-lg shadow-sm">
           <CollaborativeEditor
             documentId={documentId}
@@ -353,7 +392,7 @@ export default function CollaborativeDocumentPage() {
             content={content}
             onChange={handleContentChange}
             token={token}
-            readOnly={false}
+            readOnly={!hasEditPermission}
           />
         </div>
 
@@ -444,6 +483,41 @@ export default function CollaborativeDocumentPage() {
           </div>
         </div>
       )}
-    </div>
-  );
-}
+
+      {/* 权限申请弹窗 */}
+      <PermissionRequestModal
+        isOpen={showPermissionRequestModal}
+        onClose={() => setShowPermissionRequestModal(false)}
+        documentId={documentId}
+        documentTitle={document.title}
+        onSubmit={async (requestReason) => {
+          try {
+            const response = await fetch('/api/permissions', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+              },
+              body: JSON.stringify({
+                documentId,
+                documentTitle: document.title,
+                requestReason
+              })
+            });
+            
+            if (!response.ok) {
+              throw new Error('提交权限申请失败');
+            }
+            
+            const data = await response.json();
+            console.log('权限申请已提交:', data);
+            setShowPermissionRequestModal(false);
+            alert('权限申请已提交，请等待文档所有者审批');
+          } catch (error) {
+            console.error('提交权限申请时出错:', error);
+            alert('提交权限申请失败，请稍后重试');
+          }
+       }}
+        />
+      </div>
+    );

@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Sidebar from '@/components/Sidebar';
+import PermissionRequestModal from '@/components/PermissionRequestModal';
 
 interface Document {
   id: string;
@@ -23,6 +25,9 @@ export default function DocumentsPage() {
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>('');
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [showPermissionModal, setShowPermissionModal] = useState(false);
+  const [selectedDocument, setSelectedDocument] = useState<Document | null>(null);
 
   // Check login status
   useEffect(() => {
@@ -93,14 +98,54 @@ export default function DocumentsPage() {
     fetchDocuments();
   }, [token, user]);
 
-  // Handle edit document
-  const handleEditDocument = (id: string) => {
-    router.push(`/doc/${id}`);
+  // Toggle sidebar collapse
+  const toggleSidebar = () => {
+    setIsSidebarCollapsed(!isSidebarCollapsed);
+  };
+
+  // Handle edit document - check permissions first
+  const handleEditDocument = (document: Document) => {
+    // 检查用户是否有权限编辑（假设协作者列表包含有权限的用户）
+    const isOwnerOrCollaborator = document.collaborators.includes(user?.username || '');
+    
+    if (isOwnerOrCollaborator) {
+      router.push(`/doc/${document.id}`);
+    } else {
+      // 打开权限申请弹窗
+      setSelectedDocument(document);
+      setShowPermissionModal(true);
+    }
   };
 
   // Handle view document
   const handleViewDocument = (id: string) => {
     router.push(`/doc/${id}?view=1`);
+  };
+
+  // Handle permission request submission
+  const handlePermissionRequest = async (documentId: string, reason: string) => {
+    if (!token) return;
+
+    try {
+      const response = await fetch('/api/permissions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ documentId, reason }),
+      });
+
+      if (response.ok) {
+        alert('权限申请已提交，请等待文档所有者审批');
+      } else {
+        const errorData = await response.json();
+        throw new Error(errorData.error || '申请提交失败');
+      }
+    } catch (error) {
+      console.error('权限申请失败:', error);
+      throw error;
+    }
   };
 
   if (loading) {
@@ -112,9 +157,8 @@ export default function DocumentsPage() {
         </div>
       </div>
     );
-  }
 
-  if (error) {
+if (error) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="max-w-md w-full bg-white rounded-lg shadow-sm p-6">
@@ -144,17 +188,20 @@ export default function DocumentsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* 顶部导航栏 */}
-      <nav className="bg-white shadow-sm border-b">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            <div className="flex items-center">
-              <h1 className="text-2xl font-bold text-gray-900 mr-4">SyncWrite</h1>
-              <span className="text-gray-500">|</span>
-              <span className="ml-4 text-gray-700">我的文档</span>
-            </div>
-            <div className="flex items-center space-x-4">
+    <div className="flex h-screen overflow-hidden">
+      {/* 左侧菜单 */}
+      <Sidebar 
+        isCollapsed={isSidebarCollapsed} 
+        onToggleCollapse={toggleSidebar} 
+      />
+
+      {/* 主要内容区域 */}
+      <div className={`flex-1 flex flex-col overflow-hidden transition-all duration-300 ease-in-out ${isSidebarCollapsed ? 'ml-16' : 'ml-64'}`}>
+        {/* 顶部导航栏 */}
+        <nav className="bg-white shadow-sm border-b h-16">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-full flex items-center">
+            <h1 className="text-2xl font-bold text-gray-900">文档列表</h1>
+            <div className="ml-auto flex items-center space-x-4">
               <span className="text-gray-600 text-sm">
                 欢迎, {user.username}
               </span>
@@ -164,19 +211,12 @@ export default function DocumentsPage() {
               >
                 创建新文档
               </button>
-              <button
-                onClick={() => router.push('/')}
-                className="text-gray-500 hover:text-gray-700 px-3 py-2 rounded-md text-sm font-medium"
-              >
-                返回首页
-              </button>
             </div>
           </div>
-        </div>
-      </nav>
+        </nav>
 
-      {/* 主要内容区域 */}
-      <main className="max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
+        {/* 内容区 */}
+        <main className="flex-1 overflow-y-auto p-6 bg-gray-50">
         <div className="bg-white rounded-lg shadow-sm">
           <div className="px-4 py-5 sm:px-6">
             <h3 className="text-lg leading-6 font-medium text-gray-900">文档列表</h3>
@@ -196,38 +236,49 @@ export default function DocumentsPage() {
             ) : (
               <div className="flow-root">
                 <ul role="list" className="divide-y divide-gray-200">
-                  {documents.map((doc) => (
-                    <li key={doc.id} className="py-4 sm:py-5 sm:px-6">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center">
-                          <div className="ml-4">
-                            <h4 className="text-sm font-medium text-gray-900 hover:text-blue-600 cursor-pointer" onClick={() => handleEditDocument(doc.id)}>
-                              {doc.title}
-                            </h4>
-                            <div className="mt-1 flex items-center text-xs text-gray-500">
-                              <span>最后修改于: {new Date(doc.lastModified).toLocaleString('zh-CN')}</span>
-                              <span className="mx-2">·</span>
-                              <span>协作者: {doc.collaborators.join(', ')}</span>
+                  {documents.map((doc) => {
+                    const isOwnerOrCollaborator = doc.collaborators.includes(user?.username || '');
+                    return (
+                      <li key={doc.id} className="py-4 sm:py-5 sm:px-6">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center">
+                            <div className="ml-4">
+                              <h4 
+                                className={`text-sm font-medium cursor-pointer ${isOwnerOrCollaborator ? 'hover:text-blue-600 text-gray-900' : 'text-gray-600'}`}
+                                onClick={() => isOwnerOrCollaborator ? handleEditDocument(doc) : undefined}
+                              >
+                                {doc.title}
+                                {!isOwnerOrCollaborator && (
+                                  <span className="ml-2 text-xs px-1 py-0.5 bg-yellow-100 text-yellow-800 rounded">需要权限</span>
+                                )}
+                              </h4>
+                              <div className="mt-1 flex items-center text-xs text-gray-500">
+                                <span>最后修改于: {new Date(doc.lastModified).toLocaleString('zh-CN')}</span>
+                                <span className="mx-2">·</span>
+                                <span>协作者: {doc.collaborators.join(', ')}</span>
+                              </div>
                             </div>
                           </div>
+                          <div className="flex items-center space-x-3">
+                            <button
+                              onClick={() => handleEditDocument(doc)}
+                              className={`px-3 py-1 text-sm font-medium rounded-md ${isOwnerOrCollaborator 
+                                ? 'text-white bg-green-600 hover:bg-green-700' 
+                                : 'text-blue-600 border border-blue-300 hover:bg-blue-50'}`}
+                            >
+                              {isOwnerOrCollaborator ? '编辑' : '申请权限'}
+                            </button>
+                            <button
+                              onClick={() => handleViewDocument(doc.id)}
+                              className="px-3 py-1 text-sm font-medium text-gray-900 border border-gray-300 rounded-md hover:bg-gray-50"
+                            >
+                              查看
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex items-center space-x-3">
-                          <button
-                            onClick={() => handleEditDocument(doc.id)}
-                            className="px-3 py-1 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700"
-                          >
-                            编辑
-                          </button>
-                          <button
-                            onClick={() => handleViewDocument(doc.id)}
-                            className="px-3 py-1 text-sm font-medium text-gray-900 border border-gray-300 rounded-md hover:bg-gray-50"
-                          >
-                            查看
-                          </button>
-                        </div>
-                      </div>
-                    </li>
-                  ))}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             )}
@@ -235,5 +286,15 @@ export default function DocumentsPage() {
         </div>
       </main>
     </div>
+    {/* 权限申请弹窗 */}
+    {selectedDocument && (
+      <PermissionRequestModal
+        isOpen={showPermissionModal}
+        onClose={() => setShowPermissionModal(false)}
+        documentId={selectedDocument.id}
+        documentTitle={selectedDocument.title}
+        onSubmit={handlePermissionRequest}
+      />
+    )}
   );
-}
+

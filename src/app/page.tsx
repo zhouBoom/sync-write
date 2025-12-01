@@ -1,11 +1,21 @@
 'use client';
 
 import Link from 'next/link';
-import React from 'react';
+import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Sidebar from '@/components/Sidebar';
 
 export default function Home() {
-  const [token, setToken] = React.useState('');
+    const router = useRouter();
+    const [token, setToken] = React.useState('');
   const [user, setUser] = React.useState<{ id: string; username: string } | null>(null);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+
+  // Toggle sidebar collapse
+  const toggleSidebar = () => {
+    setIsSidebarCollapsed(!isSidebarCollapsed);
+  };
 
   // Check login status on component mount
   React.useEffect(() => {
@@ -13,6 +23,8 @@ export default function Home() {
     if (savedToken) {
       setToken(savedToken);
       fetchUserInfo(savedToken);
+    } else {
+      setIsLoading(false);
     }
   }, []);
 
@@ -31,6 +43,8 @@ export default function Home() {
         }
       } catch (error) {
         console.error('Error fetching user info:', error);
+      } finally {
+        setIsLoading(false);
       }
     };
 
@@ -42,15 +56,22 @@ export default function Home() {
       window.location.href = '/';
     };
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* 导航栏 */}
-      <nav className="bg-white shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between h-16">
+    <div className="flex h-screen overflow-hidden">
+      {/* 左侧菜单 */}
+      <Sidebar 
+        isCollapsed={isSidebarCollapsed} 
+        onToggleCollapse={toggleSidebar} 
+      />
+
+      {/* 主要内容区域 */}
+      <div className={`flex-1 flex flex-col overflow-hidden transition-all duration-300 ease-in-out ${isSidebarCollapsed ? 'ml-16' : 'ml-64'}`}>
+        {/* 导航栏 */}
+        <nav className="bg-white shadow-sm border-b h-16">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-full flex items-center">
             <div className="flex items-center">
               <h1 className="text-2xl font-bold text-gray-900">SyncWrite</h1>
             </div>
-            <div className="flex items-center space-x-4">
+            <div className="ml-auto flex items-center space-x-4">
               {user ? (
                 <div className="flex items-center space-x-2">
                   <span className="text-gray-700 px-3 py-2 rounded-md text-sm font-medium">
@@ -70,7 +91,7 @@ export default function Home() {
                   </Link>
                 </div>
               ) : (
-                <>                  
+                <>
                   <Link 
                     href="/auth/login"
                     className="text-gray-500 hover:text-gray-700 px-3 py-2 rounded-md text-sm font-medium"
@@ -87,11 +108,10 @@ export default function Home() {
               )}
             </div>
           </div>
-        </div>
-      </nav>
+        </nav>
 
-      {/* 主要内容 */}
-      <main className="max-w-7xl mx-auto py-12 px-4 sm:px-6 lg:px-8">
+        {/* 主要内容 */}
+        <main className="flex-1 overflow-y-auto p-8">
         <div className="text-center">
           <h2 className="text-4xl font-extrabold text-gray-900 sm:text-5xl">
             现代化文档编辑器
@@ -163,5 +183,4 @@ export default function Home() {
         </div>
       </main>
     </div>
-  )
-}
+  );

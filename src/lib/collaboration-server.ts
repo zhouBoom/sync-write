@@ -5,6 +5,7 @@ interface User {
   id: string;
   username: string;
   socketId: string;
+  color?: string;
   cursor?: { x: number; y: number };
   selection?: { from: number; to: number };
 }
@@ -35,48 +36,73 @@ export class CollaborationServer {
       console.log('用户连接:', socket.id);
 
       // 加入文档房间
-      socket.on('join-document', (data: { documentId: string; userId: string; username: string }) => {
-        const { documentId, userId, username } = data;
-        
-        // 创建或获取房间
-        if (!this.rooms.has(documentId)) {
-          this.rooms.set(documentId, {
-            documentId,
-            users: new Map(),
-            content: ''
+        socket.on('join-document', (data: { documentId: string; userId: string; username: string; color?: string }) => {
+          const { documentId, userId, username, color } = data;
+          
+          // 创建或获取房间
+          if (!this.rooms.has(documentId)) {
+            this.rooms.set(documentId, {
+              documentId,
+              users: new Map(),
+              content: ''
+            });
+          }
+
+          const room = this.rooms.get(documentId)!;
+          
+          // 检查用户是否已经在其他房间中
+          this.rooms.forEach((r, id) => {
+            if (id !== documentId && r.users.has(socket.id)) {
+              r.users.delete(socket.id);
+              socket.leave(id);
+              // 通知原房间的其他用户
+              socket.to(id).emit('user-left', {
+                userId,
+                username,
+                users: Array.from(r.users.values()).map(u => ({
+                  id: u.id,
+                  username: u.username,
+                  color: u.color
+                }))
+              });
+              // 如果房间为空，删除房间
+              if (r.users.size === 0) {
+                this.rooms.delete(id);
+              }
+            }
           });
-        }
+          
+          // 添加用户到房间
+          const user: User = {
+            id: userId,
+            username,
+            socketId: socket.id,
+            color
+          };
+          room.users.set(socket.id, user);
+          
+          // 加入socket房间
+          socket.join(documentId);
+          
+          // 通知其他用户有新用户加入
+          socket.to(documentId).emit('user-joined', {
+            userId,
+            username,
+            users: Array.from(room.users.values()).map(u => ({
+              id: u.id,
+              username: u.username,
+              color: u.color
+            }))
+          });
 
-        const room = this.rooms.get(documentId)!;
-        
-        // 添加用户到房间
-        const user: User = {
-          id: userId,
-          username,
-          socketId: socket.id
-        };
-        room.users.set(socket.id, user);
-        
-        // 加入socket房间
-        socket.join(documentId);
-        
-        // 通知其他用户有新用户加入
-        socket.to(documentId).emit('user-joined', {
-          userId,
-          username,
-          users: Array.from(room.users.values()).map(u => ({
-            id: u.id,
-            username: u.username
-          }))
-        });
-
-        // 发送当前用户列表给新用户
-        socket.emit('users-list', {
-          users: Array.from(room.users.values()).map(u => ({
-            id: u.id,
-            username: u.username
-          }))
-        });
+          // 发送当前用户列表给新用户
+          socket.emit('users-list', {
+            users: Array.from(room.users.values()).map(u => ({
+              id: u.id,
+              username: u.username,
+              color: u.color
+            }))
+          });
 
         // 发送当前文档内容
         socket.emit('document-content', {
@@ -143,33 +169,65 @@ export class CollaborationServer {
         }
       });
 
-      // 处理断开连接
-      socket.on('disconnect', () => {
-        console.log('用户断开连接:', socket.id);
-        
-        // 从所有房间中移除用户
-        this.rooms.forEach((room, documentId) => {
-          const user = room.users.get(socket.id);
-          if (user) {
-            room.users.delete(socket.id);
-            
-            // 通知其他用户有用户离开
-            socket.to(documentId).emit('user-left', {
-              userId: user.id,
-              username: user.username,
-              users: Array.from(room.users.values()).map(u => ({
-                id: u.id,
-                username: u.username
-              }))
-            });
-            
-            // 如果房间为空，删除房间
-            if (room.users.size === 0) {
-              this.rooms.delete(documentId);
+      // 处理用户主动离开文档
+        socket.on('leave-document', (data: { documentId: string; userId: string }) => {
+          const { documentId } = data;
+          const room = this.rooms.get(documentId);
+          
+          if (room) {
+            const user = room.users.get(socket.id);
+            if (user) {
+              console.log(`用户 ${user.username} 离开文档 ${documentId}`);
+              room.users.delete(socket.id);
+              socket.leave(documentId);
+              
+              // 通知其他用户有用户离开
+              socket.to(documentId).emit('user-left', {
+                userId: user.id,
+                username: user.username,
+                users: Array.from(room.users.values()).map(u => ({
+                  id: u.id,
+                  username: u.username,
+                  color: u.color
+                }))
+              });
+              
+              // 如果房间为空，删除房间
+              if (room.users.size === 0) {
+                this.rooms.delete(documentId);
+              }
             }
           }
         });
-      });
+
+        // 处理断开连接
+        socket.on('disconnect', () => {
+          console.log('用户断开连接:', socket.id);
+          
+          // 从所有房间中移除用户
+          this.rooms.forEach((room, documentId) => {
+            const user = room.users.get(socket.id);
+            if (user) {
+              room.users.delete(socket.id);
+              
+              // 通知其他用户有用户离开
+              socket.to(documentId).emit('user-left', {
+                userId: user.id,
+                username: user.username,
+                users: Array.from(room.users.values()).map(u => ({
+                  id: u.id,
+                  username: u.username,
+                  color: u.color
+                }))
+              });
+              
+              // 如果房间为空，删除房间
+              if (room.users.size === 0) {
+                this.rooms.delete(documentId);
+              }
+            }
+          });
+        });
     });
   }
 

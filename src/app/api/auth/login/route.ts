@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import jwt from 'jsonwebtoken';
+import bcrypt from 'bcrypt';
 
-// Mock user storage
-const users: { [key: string]: { id: string; username: string; password: string } } = {};
+// Import shared users storage from register route
+import { users } from '../register/route';
 
 // Generate a random 12-character password
 const generatePassword = () => {
@@ -19,7 +20,10 @@ export async function POST(request: Request) {
     const { username, password } = await request.json();
 
     // Check if user exists
-    if (users[username] && users[username].password === password) {
+    if (users[username]) {
+      const passwordMatch = await bcrypt.compare(password, users[username].password);
+      
+      if (passwordMatch) {
       // Generate JWT token
       const token = jwt.sign(
         { id: users[username].id, username: users[username].username },
@@ -27,26 +31,14 @@ export async function POST(request: Request) {
         { expiresIn: '7d' }
       );
 
-      return NextResponse.json({ token });
-    } else {
-      // If user doesn't exist, create a new one (for guest users)
-      const userId = Date.now().toString();
-      users[username] = {
-        id: userId,
-        username,
-        password,
-      };
-
-      // Generate JWT token
-      const token = jwt.sign(
-        { id: userId, username },
-        process.env.JWT_SECRET || 'your-secret-key',
-        { expiresIn: '7d' }
-      );
-
-      return NextResponse.json({ token });
+        return NextResponse.json({ token });
+      }
     }
+    
+    // If user doesn't exist or password doesn't match, return error
+    return NextResponse.json({ error: '用户名或密码错误' }, { status: 401 });
   } catch (error) {
-    return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
+      console.error('Login error:', error);
+      return NextResponse.json({ error: '登录失败，请重试' }, { status: 500 });
   }
 }

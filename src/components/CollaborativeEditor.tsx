@@ -25,6 +25,7 @@ interface CollaborativeEditorProps {
 interface OnlineUser {
   id: string;
   username: string;
+  color?: string;
   cursor?: { x: number; y: number };
   selection?: { from: number; to: number };
 }
@@ -43,7 +44,39 @@ export default function CollaborativeEditor({
   const [onlineUsers, setOnlineUsers] = useState<OnlineUser[]>([]);
   const [isConnected, setIsConnected] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-  const saveTimeoutRef = useRef<NodeJS.Timeout>();
+  const [userColors, setUserColors] = useState<Map<string, string>>(new Map());
+  const saveTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
+  const userColorRef = useRef<string | null>(null);
+
+  // 生成用户颜色
+  const generateUserColor = (userId: string): string => {
+    // 如果用户颜色已存在，直接返回
+    if (userColors.has(userId)) {
+      return userColors.get(userId)!;
+    }
+
+    // 预定义的颜色列表
+    const colors = [
+      '#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFEAA7',
+      '#DDA0DD', '#98D8C8', '#F7DC6F', '#BB8FCE', '#85C1E9'
+    ];
+
+    // 使用userId生成索引，确保同一用户始终获得相同颜色
+    const hash = userId.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
+    const color = colors[hash % colors.length];
+
+    // 保存颜色映射
+    setUserColors(prev => new Map(prev).set(userId, color));
+    return color;
+  };
+
+  // 获取当前用户颜色
+  const getCurrentUserColor = (): string => {
+    if (!userColorRef.current) {
+      userColorRef.current = generateUserColor(userId);
+    }
+    return userColorRef.current;
+  };
 
   const editor = useEditor({
     extensions: [
@@ -183,7 +216,8 @@ export default function CollaborativeEditor({
       newSocket.emit('join-document', {
         documentId,
         userId,
-        username
+        username,
+        color: getCurrentUserColor()
       });
     });
 
@@ -202,23 +236,38 @@ export default function CollaborativeEditor({
 
     // 接收用户列表
     newSocket.on('users-list', (data: { users: OnlineUser[] }) => {
-      setOnlineUsers(data.users.filter(u => u.id !== userId));
+      // 为每个用户分配颜色
+      const usersWithColors = data.users.map(user => ({
+        ...user,
+        color: generateUserColor(user.id)
+      }));
+      setOnlineUsers(usersWithColors);
     });
 
     // 有新用户加入
     newSocket.on('user-joined', (data: { users: OnlineUser[] }) => {
-      setOnlineUsers(data.users.filter(u => u.id !== userId));
+      // 为每个用户分配颜色
+      const usersWithColors = data.users.map(user => ({
+        ...user,
+        color: generateUserColor(user.id)
+      }));
+      setOnlineUsers(usersWithColors);
     });
 
     // 有用户离开
     newSocket.on('user-left', (data: { users: OnlineUser[] }) => {
-      setOnlineUsers(data.users.filter(u => u.id !== userId));
+      // 为每个用户分配颜色
+      const usersWithColors = data.users.map(user => ({
+        ...user,
+        color: generateUserColor(user.id)
+      }));
+      setOnlineUsers(usersWithColors);
     });
 
     // 接收内容更新
     newSocket.on('content-updated', (data: { content: string; userId: string }) => {
       if (data.userId !== userId && editor) {
-        editor.commands.setContent(data.content, false);
+        editor.commands.setContent(data.content);
       }
     });
 
@@ -228,18 +277,42 @@ export default function CollaborativeEditor({
   // 同步内容变化
   useEffect(() => {
     if (editor && content !== editor.getHTML()) {
-      editor.commands.setContent(content, false);
+      editor.commands.setContent(content);
     }
   }, [content, editor]);
 
   // 清理函数
   useEffect(() => {
     return () => {
+      // 自动离开文档房间
       if (socket) {
+        console.log('正在离开文档房间:', documentId);
+        socket.emit('leave-document', {
+          documentId,
+          userId
+        });
         socket.disconnect();
       }
     };
-  }, [socket]);
+  }, [socket, documentId, userId]);
+
+  // 监听页面卸载或关闭标签页事件，确保离开文档房间
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      if (socket) {
+        console.log('页面卸载，离开文档房间:', documentId);
+        socket.emit('leave-document', {
+          documentId,
+          userId
+        });
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, [socket, documentId, userId]);
 
   if (!editor) {
     return (
@@ -428,8 +501,14 @@ export default function CollaborativeEditor({
               {onlineUsers.map((user) => (
                 <span
                   key={user.id}
-                  className="px-2 py-1 bg-blue-100 text-blue-800 text-xs rounded-full"
+                  className="px-2 py-1 text-xs rounded-full flex items-center gap-1"
+                  style={{ backgroundColor: `${user.color}20`, border: `1px solid ${user.color}` }}
                 >
+                  <span 
+                    className="w-2 h-2 rounded-full" 
+                    style={{ backgroundColor: user.color }}
+                    title={user.username}
+                  ></span>
                   {user.username}
                 </span>
               ))}

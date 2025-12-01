@@ -73,10 +73,14 @@ export default function DocumentsPage() {
 
         if (response.ok) {
           const data = await response.json();
-          // Convert object to array
-          const docsArray = Object.values(data.documents);
+          // Convert object to array and add type assertion
+          const docsArray = Object.values(data.documents) as Document[];
           // Sort by last modified
-          docsArray.sort((a, b) => new Date(b.lastModified).getTime() - new Date(a.lastModified).getTime());
+          docsArray.sort((a, b) => {
+            const dateA = new Date(a.lastModified || 0).getTime();
+            const dateB = new Date(b.lastModified || 0).getTime();
+            return dateB - dateA;
+          });
           setDocuments(docsArray);
         } else {
           const errorData = await response.json();

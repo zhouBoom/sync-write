@@ -78,6 +78,11 @@ export async function PUT(
       return NextResponse.json({ error: '文档不存在' }, { status: 404 });
     }
 
+    // 检查用户是否有权限访问此文档
+    if (!document.collaborators.includes(decoded.username)) {
+      return NextResponse.json({ error: '无权限访问此文档' }, { status: 403 });
+    }
+
     // 更新文档
     const updatedDocument = documentStorage.updateDocument(id, title, content, decoded.username);
 

@@ -5,6 +5,7 @@ interface User {
   id: string;
   username: string;
   socketId: string;
+  color: string;
   cursor?: { x: number; y: number };
   selection?: { from: number; to: number };
 }
@@ -30,6 +31,17 @@ export class CollaborationServer {
     this.setupSocketHandlers();
   }
 
+  // 生成随机颜色
+  private generateRandomColor(): string {
+    const colors = [
+      '#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA07A',
+      '#98D8C8', '#F7DC6F', '#BB8FCE', '#85C1E9',
+      '#F8B739', '#52B788', '#E74C3C', '#3498DB',
+      '#2ECC71', '#F39C12', '#9B59B6', '#1ABC9C'
+    ];
+    return colors[Math.floor(Math.random() * colors.length)];
+  }
+
   private setupSocketHandlers() {
     this.io.on('connection', (socket) => {
       console.log('用户连接:', socket.id);
@@ -53,7 +65,8 @@ export class CollaborationServer {
         const user: User = {
           id: userId,
           username,
-          socketId: socket.id
+          socketId: socket.id,
+          color: this.generateRandomColor()
         };
         room.users.set(socket.id, user);
         
@@ -64,9 +77,11 @@ export class CollaborationServer {
         socket.to(documentId).emit('user-joined', {
           userId,
           username,
+          color: user.color,
           users: Array.from(room.users.values()).map(u => ({
             id: u.id,
-            username: u.username
+            username: u.username,
+            color: u.color
           }))
         });
 
@@ -74,7 +89,8 @@ export class CollaborationServer {
         socket.emit('users-list', {
           users: Array.from(room.users.values()).map(u => ({
             id: u.id,
-            username: u.username
+            username: u.username,
+            color: u.color
           }))
         });
 
@@ -159,7 +175,8 @@ export class CollaborationServer {
               username: user.username,
               users: Array.from(room.users.values()).map(u => ({
                 id: u.id,
-                username: u.username
+                username: u.username,
+                color: u.color
               }))
             });
             

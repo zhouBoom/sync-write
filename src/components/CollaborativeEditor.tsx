@@ -25,6 +25,7 @@ interface CollaborativeEditorProps {
 interface OnlineUser {
   id: string;
   username: string;
+  color: string;
   cursor?: { x: number; y: number };
   selection?: { from: number; to: number };
 }
@@ -36,7 +37,7 @@ export default function CollaborativeEditor({
   content = '', 
   onChange, 
   placeholder = '开始输入...',
-  token,
+  token, 
   readOnly = false
 }: CollaborativeEditorProps) {
   const [socket, setSocket] = useState<Socket | null>(null);
@@ -44,6 +45,25 @@ export default function CollaborativeEditor({
   const [isConnected, setIsConnected] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const saveTimeoutRef = useRef<NodeJS.Timeout>();
+  const [userColor, setUserColor] = useState<string>('');
+
+  // 生成固定颜色的函数
+  const generateUserColor = (userId: string): string => {
+    // 使用userId生成哈希值
+    let hash = 0;
+    for (let i = 0; i < userId.length; i++) {
+      hash = userId.charCodeAt(i) + ((hash << 5) - hash);
+    }
+    // 转换为RGB颜色
+    const c = (hash & 0x00FFFFFF).toString(16).toUpperCase();
+    return '#' + '00000'.substring(0, 6 - c.length) + c;
+  };
+
+  // 为当前用户生成颜色
+  useEffect(() => {
+    const color = generateUserColor(userId);
+    setUserColor(color);
+  }, [userId]);
 
   const editor = useEditor({
     extensions: [
@@ -183,7 +203,8 @@ export default function CollaborativeEditor({
       newSocket.emit('join-document', {
         documentId,
         userId,
-        username
+        username,
+        color: userColor
       });
     });
 
@@ -202,23 +223,29 @@ export default function CollaborativeEditor({
 
     // 接收用户列表
     newSocket.on('users-list', (data: { users: OnlineUser[] }) => {
-      setOnlineUsers(data.users.filter(u => u.id !== userId));
+      // 过滤掉自己，并确保没有重复用户
+      const uniqueUsers = Array.from(new Map(data.users.map(user => [user.id, user])).values());
+      setOnlineUsers(uniqueUsers.filter(u => u.id !== userId));
     });
 
     // 有新用户加入
     newSocket.on('user-joined', (data: { users: OnlineUser[] }) => {
-      setOnlineUsers(data.users.filter(u => u.id !== userId));
+      // 过滤掉自己，并确保没有重复用户
+      const uniqueUsers = Array.from(new Map(data.users.map(user => [user.id, user])).values());
+      setOnlineUsers(uniqueUsers.filter(u => u.id !== userId));
     });
 
     // 有用户离开
     newSocket.on('user-left', (data: { users: OnlineUser[] }) => {
-      setOnlineUsers(data.users.filter(u => u.id !== userId));
+      // 过滤掉自己，并确保没有重复用户
+      const uniqueUsers = Array.from(new Map(data.users.map(user => [user.id, user])).values());
+      setOnlineUsers(uniqueUsers.filter(u => u.id !== userId));
     });
 
     // 接收内容更新
     newSocket.on('content-updated', (data: { content: string; userId: string }) => {
       if (data.userId !== userId && editor) {
-        editor.commands.setContent(data.content, false);
+        editor.commands.setContent(data.content, { parseOptions: { preserveWhitespace: true } });
       }
     });
 
@@ -228,7 +255,7 @@ export default function CollaborativeEditor({
   // 同步内容变化
   useEffect(() => {
     if (editor && content !== editor.getHTML()) {
-      editor.commands.setContent(content, false);
+      editor.commands.setContent(content, { parseOptions: { preserveWhitespace: true } });
     }
   }, [content, editor]);
 
@@ -250,7 +277,7 @@ export default function CollaborativeEditor({
   }
 
   return (
-    <div className="border border-gray-300 rounded-lg overflow-hidden">
+    <div className="border border-gray-300 rounded-lg overflow-hidden relative">
       {/* 工具栏 */}
       <div className="border-b border-gray-300 bg-gray-50 p-2 flex items-center justify-between flex-wrap">
         <div className="flex items-center gap-2 flex-wrap">
@@ -420,20 +447,23 @@ export default function CollaborativeEditor({
       </div>
 
       {/* 在线用户列表 */}
-      {onlineUsers.length > 0 && (
-        <div className="border-b border-gray-300 bg-blue-50 px-4 py-2">
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-blue-700 font-medium">在线用户:</span>
-            <div className="flex gap-2">
-              {onlineUsers.map((user) => (
-                <span
-                  key={user.id}
-                  className="px-2 py-1 bg-blue-100 text-blue-800 text-xs rounded-full"
-                >
-                  {user.username}
-                </span>
-              ))}
-            </div>
+      {onlineUsers.length > 0 && ( 
+        <div className="absolute top-14 right-2 flex items-center gap-2 bg-white/90 backdrop-blur-sm p-2 rounded-full shadow-sm border border-gray-200">
+          <span className="text-xs text-gray-600 font-medium">在线:</span>
+          <div className="flex gap-1">
+            {onlineUsers.map((user) => (
+              <div
+                key={user.id}
+                className="flex items-center gap-1 px-2 py-1 bg-white border border-gray-300 rounded-full shadow-xs hover:shadow-md transition-shadow"
+              >
+                <div
+                  className="w-3 h-3 rounded-full"
+                  style={{ backgroundColor: user.color || generateUserColor(user.id) }}
+                  title={user.username}
+                ></div>
+                <span className="text-xs text-gray-700">{user.username}</span>
+              </div>
+            ))}
           </div>
         </div>
       )}

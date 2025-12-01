@@ -3,7 +3,7 @@ import { Server as SocketIOServer } from 'socket.io';
 
 // 存储文档房间和用户连接
 const documentRooms = new Map<string, Set<string>>();
-const userConnections = new Map<string, { socketId: string; username: string; documentId: string }>();
+const userConnections = new Map<string, { socketId: string; username: string; documentId: string; userId: string; color: string }>();
 
 export function createWebSocketServer(port: number = 3002) {
   const server = createServer();
@@ -34,8 +34,8 @@ export function createWebSocketServer(port: number = 3002) {
     console.log(`用户认证成功 - ID: ${userId}, 用户名: ${username}`);
 
     // 用户加入文档房间
-    socket.on('join-document', (data: { documentId: string; username: string; userId: string }) => {
-      const { documentId, username, userId } = data;
+    socket.on('join-document', (data: { documentId: string; username: string; userId: string; color: string }) => {
+      const { documentId, username, userId, color } = data;
       
       socket.join(documentId);
       
@@ -43,7 +43,9 @@ export function createWebSocketServer(port: number = 3002) {
       userConnections.set(socket.id, {
         socketId: socket.id,
         username,
-        documentId
+        documentId,
+        userId,
+        color
       });
 
       // 添加到文档房间
@@ -59,7 +61,7 @@ export function createWebSocketServer(port: number = 3002) {
         users: Array.from(documentRooms.get(documentId) || [])
           .map(socketId => {
             const user = userConnections.get(socketId);
-            return user ? { id: user.socketId, username: user.username } : null;
+            return user ? { id: user.userId, username: user.username, color: user.color } : null;
           })
           .filter(Boolean)
       });
@@ -68,7 +70,7 @@ export function createWebSocketServer(port: number = 3002) {
       const roomUsers = Array.from(documentRooms.get(documentId) || [])
         .map(socketId => {
           const user = userConnections.get(socketId);
-          return user ? { id: user.socketId, username: user.username } : null;
+          return user ? { id: user.userId, username: user.username, color: user.color } : null;
         })
         .filter(Boolean);
 
@@ -123,32 +125,36 @@ export function createWebSocketServer(port: number = 3002) {
     socket.on('disconnect', () => {
       console.log('用户断开连接:', socket.id);
       
-      const userInfo = userConnections.get(socket.id);
-      if (userInfo) {
-        const { documentId, username } = userInfo;
+      // 获取用户信息
+      const user = userConnections.get(socket.id);
+      if (user) {
+        const { documentId, username, userId, color } = user;
         
-        // 从文档房间中移除
-        if (documentRooms.has(documentId)) {
-          documentRooms.get(documentId)!.delete(socket.id);
+        // 从文档房间中移除用户
+        const room = documentRooms.get(documentId);
+        if (room) {
+          room.delete(socket.id);
           
           // 如果房间为空，删除房间
-          if (documentRooms.get(documentId)!.size === 0) {
+          if (room.size === 0) {
             documentRooms.delete(documentId);
+          } else {
+            // 通知其他用户有用户离开
+            socket.to(documentId).emit('user-left', {
+              users: Array.from(room)
+                .map(socketId => {
+                  const u = userConnections.get(socketId);
+                  return u ? { id: u.userId, username: u.username, color: u.color } : null;
+                })
+                .filter(Boolean)
+            });
           }
         }
-
-        // 通知其他用户有用户离开
-        socket.to(documentId).emit('user-left', {
-          users: Array.from(documentRooms.get(documentId) || [])
-            .map(socketId => {
-              const user = userConnections.get(socketId);
-              return user ? { id: user.socketId, username: user.username } : null;
-            })
-            .filter(Boolean)
-        });
-
-        // 删除用户连接信息
+        
+        // 从用户连接列表中移除
         userConnections.delete(socket.id);
+        
+        console.log(`用户 ${username} 离开文档 ${documentId}`);
       }
     });
   });

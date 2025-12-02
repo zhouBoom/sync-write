@@ -30,6 +30,7 @@ export default function Editor({ content = '', onChange, placeholder = '开始�
       attributes: {
         class: 'prose prose-sm sm:prose-base lg:prose-lg xl:prose-2xl mx-auto focus:outline-none min-h-[300px] p-4 text-gray-900',
       },
+      placeholder,
     },
   })
 
@@ -158,7 +159,7 @@ export default function Editor({ content = '', onChange, placeholder = '开始�
                 : 'bg-white text-gray-700 hover:bg-gray-100'
             }`}
           >
-            " 引用
+            &quot; 引用
           </button>
           <button
             onClick={() => editor.chain().focus().setHorizontalRule().run()}

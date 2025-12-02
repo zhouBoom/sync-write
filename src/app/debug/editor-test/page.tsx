@@ -9,11 +9,12 @@ export default function EditorTestPage() {
 
   // 确保只在客户端渲染
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsClient(true);
     
     // 测试文档应该已经存在，跳过创建步骤
     console.log('测试页面加载完成，文档ID:', mockDocument.id);
-  }, []);
+  }, [mockDocument.id]);
 
   const handleContentChange = (newContent: string) => {
     setContent(newContent);

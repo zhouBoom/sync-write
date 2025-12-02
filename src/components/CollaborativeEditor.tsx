@@ -5,10 +5,11 @@ import StarterKit from '@tiptap/starter-kit';
 import { useEffect, useState, useRef } from 'react';
 import { Socket } from 'socket.io-client';
 import io from 'socket.io-client';
+import { Version } from '@/lib/document-storage';
 
 // WebSocket服务器配置
 const SOCKET_SERVER_URL = process.env.NODE_ENV === 'production' 
-  ? 'https://your-domain.com' 
+  ? process.env.NEXT_PUBLIC_SOCKET_URL || 'https://your-domain.com'
   : 'http://localhost:3002';
 
 interface CollaborativeEditorProps {
@@ -45,6 +46,13 @@ export default function CollaborativeEditor({
   const [isConnected, setIsConnected] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const saveTimeoutRef = useRef<NodeJS.Timeout>();
+  
+  // 版本历史相关状态
+  const [showVersionModal, setShowVersionModal] = useState(false);
+  const [versions, setVersions] = useState<Version[]>([]);
+  const [selectedVersion, setSelectedVersion] = useState<Version | null>(null);
+  const [compareMode, setCompareMode] = useState(false);
+  const [compareBaseVersion, setCompareBaseVersion] = useState<Version | null>(null);
 
   const editor = useEditor({
     extensions: [
@@ -96,10 +104,17 @@ export default function CollaborativeEditor({
     },
     editorProps: {
       attributes: {
-        class: 'prose prose-sm sm:prose-base lg:prose-lg xl:prose-2xl mx-auto focus:outline-none min-h-[300px] p-4',
+        class: 'prose prose-sm sm:prose-base lg:prose-lg xl:prose-2xl mx-auto focus:outline-none min-h-[300px] p-4 text-gray-900',
       },
+      placeholder,
     },
   });
+
+  // 使用ref存储最新的editor引用
+  const editorRef = useRef(editor);
+  useEffect(() => {
+    editorRef.current = editor;
+  }, [editor]);
 
   // 自动保存到草稿区
   const autoSave = async (content: string) => {
@@ -136,6 +151,71 @@ export default function CollaborativeEditor({
       console.error('自动保存到草稿区网络错误:', error);
       alert('草稿保存失败，请检查网络连接');
     }
+  };
+
+  // 获取版本列表
+  const fetchVersions = async () => {
+    try {
+      const response = await fetch(`/api/documents/${documentId}?versions=true`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      const data = await response.json();
+      setVersions(data.versions || []);
+    } catch (error) {
+      console.error('获取版本列表失败:', error);
+      alert('获取版本列表失败');
+    }
+  };
+
+  // 获取指定版本详情
+  const fetchVersion = async (versionId: string) => {
+    try {
+      const response = await fetch(`/api/documents/${documentId}?versionId=${versionId}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      const data = await response.json();
+      setSelectedVersion(data.version);
+    } catch (error) {
+      console.error('获取版本详情失败:', error);
+      alert('获取版本详情失败');
+    }
+  };
+
+  // 文本diff对比函数
+  const getDiff = (text1: string, text2: string) => {
+    // 简单的文本diff实现
+    return (
+      <div className="grid grid-cols-2 gap-4">
+        <div className="bg-gray-50 p-4 rounded border border-gray-300">
+          <h3 className="font-medium mb-2 text-gray-700">当前版本</h3>
+          <pre className="whitespace-pre-wrap break-all text-sm max-h-[600px] overflow-auto">{text1}</pre>
+        </div>
+        <div className="bg-gray-50 p-4 rounded border border-gray-300">
+          <h3 className="font-medium mb-2 text-gray-700">历史版本</h3>
+          <pre className="whitespace-pre-wrap break-all text-sm max-h-[600px] overflow-auto">{text2}</pre>
+        </div>
+      </div>
+    );
+  };
+
+  // 恢复版本
+  const restoreVersion = (version: Version) => {
+    if (!editor) return;
+    editor.commands.setContent(version.content);
+    setShowVersionModal(false);
+    alert('已将该版本内容恢复到编辑器，请注意需要手动点击保存才能更新正式文档');
+  };
+
+  // 打开版本列表
+  const openVersionModal = () => {
+    fetchVersions();
+    setShowVersionModal(true);
+    setCompareMode(false);
+    setSelectedVersion(null);
   };
 
   // 手动保存（发布草稿到正式文档）
@@ -185,10 +265,6 @@ export default function CollaborativeEditor({
     console.log('DocumentId:', documentId);
     
     // 直接创建新的socket连接，确保认证信息正确
-    const SOCKET_SERVER_URL = process.env.NODE_ENV === 'production' 
-      ? process.env.NEXT_PUBLIC_SOCKET_URL || 'http://localhost:3002'
-      : 'http://localhost:3002';
-
     console.log('Connecting to:', SOCKET_SERVER_URL);
 
     const newSocket = io(SOCKET_SERVER_URL, {
@@ -245,13 +321,14 @@ export default function CollaborativeEditor({
 
     // 接收内容更新
     newSocket.on('content-updated', (data: { content: string; userId: string }) => {
-      if (data.userId !== userId && editor) {
-        editor.commands.setContent(data.content, false);
+      if (data.userId !== userId && editorRef.current) {
+        editorRef.current.commands.setContent(data.content, false);
       }
     });
 
-    setSocket(newSocket);
-  }, [token, documentId, userId, username, readOnly]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSocket(() => newSocket);
+  }, [token, documentId, userId, username, readOnly, editorRef]);
 
   // 同步内容变化
   useEffect(() => {
@@ -402,7 +479,7 @@ export default function CollaborativeEditor({
               }`}
               disabled={readOnly}
             >
-              " 引用
+              &quot; 引用
             </button>
             <button
               onClick={() => editor.chain().focus().setHorizontalRule().run()}
@@ -455,6 +532,14 @@ export default function CollaborativeEditor({
             isConnected ? 'bg-green-500' : 'bg-red-500'
           }`} title={isConnected ? '已连接' : '未连接'}></div>
 
+          {/* 版本历史按钮 */}
+          <button
+            onClick={openVersionModal}
+            className="px-3 py-1 text-sm bg-gray-200 text-gray-700 rounded hover:bg-gray-300"
+          >
+            版本历史
+          </button>
+          
           {/* 手动保存按钮 */}
           {!readOnly && (
             <button
@@ -489,6 +574,133 @@ export default function CollaborativeEditor({
           </span>
         </div>
       </div>
+
+      {/* 版本历史弹窗 */}
+      {showVersionModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] overflow-hidden">
+            <div className="p-4 border-b border-gray-200 flex justify-between items-center">
+              <h2 className="text-xl font-semibold">版本历史</h2>
+              <button
+                onClick={() => setShowVersionModal(false)}
+                className="text-gray-500 hover:text-gray-700"
+              >
+                ✕
+              </button>
+            </div>
+
+            {!compareMode && !selectedVersion && (
+              <div className="p-4 overflow-y-auto max-h-[70vh]">
+                <div className="grid grid-cols-4 gap-2 mb-4 text-sm font-medium text-gray-700 border-b border-gray-200 pb-2">
+                  <div>版本号</div>
+                  <div>保存时间</div>
+                  <div>保存人</div>
+                  <div className="text-right">操作</div>
+                </div>
+                {versions.map((version, index) => (
+                  <div key={version.versionId} className="grid grid-cols-4 gap-2 mb-2 py-2 border-b border-gray-100 items-center">
+                    <div className="text-sm">v{index + 1}</div>
+                    <div className="text-sm text-gray-600">{new Date(version.savedAt).toLocaleString('zh-CN')}</div>
+                    <div className="text-sm">{version.savedBy}</div>
+                    <div className="flex gap-2 justify-end">
+                      <button
+                        onClick={() => {
+                          setCompareBaseVersion(version);
+                          setCompareMode(true);
+                        }}
+                        className="px-2 py-1 text-xs bg-blue-500 text-white rounded hover:bg-blue-600"
+                      >
+                        对比
+                      </button>
+                      <button
+                        onClick={() => fetchVersion(version.versionId)}
+                        className="px-2 py-1 text-xs bg-gray-200 text-gray-700 rounded hover:bg-gray-300"
+                      >
+                        查看
+                      </button>
+                      {!readOnly && (
+                        <button
+                          onClick={() => restoreVersion(version)}
+                          className="px-2 py-1 text-xs bg-green-500 text-white rounded hover:bg-green-600"
+                        >
+                          恢复
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {selectedVersion && !compareMode && (
+              <div className="p-4 overflow-y-auto max-h-[70vh]">
+                <div className="mb-4">
+                  <div className="text-sm text-gray-600 mb-2">
+                    <span className="font-medium">版本号:</span> v{versions.findIndex(v => v.versionId === selectedVersion.versionId) + 1}
+                  </div>
+                  <div className="text-sm text-gray-600 mb-2">
+                    <span className="font-medium">保存时间:</span> {new Date(selectedVersion.savedAt).toLocaleString('zh-CN')}
+                  </div>
+                  <div className="text-sm text-gray-600 mb-4">
+                    <span className="font-medium">保存人:</span> {selectedVersion.savedBy}
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => {
+                        setCompareBaseVersion(selectedVersion);
+                        setCompareMode(true);
+                      }}
+                      className="px-3 py-1 text-sm bg-blue-500 text-white rounded hover:bg-blue-600"
+                    >
+                      对比当前版本
+                    </button>
+                    <button
+                      onClick={() => setSelectedVersion(null)}
+                      className="px-3 py-1 text-sm bg-gray-200 text-gray-700 rounded hover:bg-gray-300"
+                    >
+                      返回列表
+                    </button>
+                    {!readOnly && (
+                      <button
+                        onClick={() => restoreVersion(selectedVersion)}
+                        className="px-3 py-1 text-sm bg-green-500 text-white rounded hover:bg-green-600"
+                      >
+                        恢复此版本
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="bg-gray-50 p-4 rounded border border-gray-300">
+                  <h3 className="font-medium mb-2 text-gray-700">版本内容</h3>
+                  <pre className="whitespace-pre-wrap break-all text-sm max-h-[500px] overflow-auto">{selectedVersion.content}</pre>
+                </div>
+              </div>
+            )}
+
+            {compareMode && compareBaseVersion && (
+              <div className="p-4 overflow-y-auto max-h-[70vh]">
+                <div className="mb-4 flex gap-2">
+                  <button
+                    onClick={() => setCompareMode(false)}
+                    className="px-3 py-1 text-sm bg-gray-200 text-gray-700 rounded hover:bg-gray-300"
+                  >
+                    返回版本列表
+                  </button>
+                  {!readOnly && (
+                    <button
+                      onClick={() => restoreVersion(compareBaseVersion)}
+                      className="px-3 py-1 text-sm bg-green-500 text-white rounded hover:bg-green-600"
+                    >
+                      恢复此版本
+                    </button>
+                  )}
+                </div>
+                {getDiff(editor?.getHTML() || '', compareBaseVersion.content)}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { documentStorage } from '@/lib/document-storage';
 // Get document
 export async function GET(
   request: Request,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: { id: string } }
 ) {
   try {
     const authHeader = request.headers.get('Authorization');
@@ -16,7 +16,7 @@ export async function GET(
     const token = authHeader.substring(7);
     const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key') as { id: string; username: string };
 
-    const { id } = await params;
+    const { id } = params;
     const document = documentStorage.getDocument(id);
 
     if (!document) {
@@ -24,12 +24,29 @@ export async function GET(
     }
 
     // 检查用户是否有权限访问此文档
+    // 检查用户是否有权限访问此文档
     // 如果文档是新创建的，或者用户是文档的创建者，则允许访问
     // 这里简化权限检查，允许所有登录用户访问任何文档
-    // 实际应用中应该根据业务需求实现更严格的权限控制
     // if (!document.collaborators.includes(decoded.username)) {
     //   return NextResponse.json({ error: '无权限访问此文档' }, { status: 403 });
     // }
+
+    const { searchParams } = new URL(request.url);
+    const versions = searchParams.get('versions');
+    const versionId = searchParams.get('versionId');
+
+    if (versions) {
+      // 返回版本列表
+      const documentVersions = documentStorage.getDocumentVersions(id);
+      return NextResponse.json({ versions: documentVersions || [] });
+    } else if (versionId) {
+      // 返回单个版本
+      const version = documentStorage.getDocumentVersion(id, versionId);
+      if (!version) {
+        return NextResponse.json({ error: '版本不存在' }, { status: 404 });
+      }
+      return NextResponse.json({ version });
+    }
 
     return NextResponse.json(document);
   } catch (error) {
@@ -40,7 +57,7 @@ export async function GET(
 // Update document (正式保存)
 export async function PUT(
   request: Request,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: { id: string } }
 ) {
   try {
     const authHeader = request.headers.get('Authorization');
@@ -51,13 +68,20 @@ export async function PUT(
     const token = authHeader.substring(7);
     const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key') as { id: string; username: string };
 
-    const { id } = await params;
+    const { id } = params;
     const { title, content, action } = await request.json();
 
     const document = documentStorage.getDocument(id);
     if (!document) {
       return NextResponse.json({ error: '文档不存在' }, { status: 404 });
     }
+
+    // 检查是否包含恶意内容
+    const maliciousPatterns = [
+      /<script[^>]*>.*?<\/script>/gi,
+      /javascript:/gi,
+      /on\w+\s*=/gi
+    ];
 
     // 根据不同的操作类型执行不同的逻辑
     switch (action) {
@@ -70,13 +94,6 @@ export async function PUT(
         if (content.length > 50000) {
           return NextResponse.json({ error: '文档内容过长，最大支持50,000字符' }, { status: 400 });
         }
-
-        // 检查是否包含恶意内容
-        const maliciousPatterns = [
-          /<script[^>]*>.*?<\/script>/gi,
-          /javascript:/gi,
-          /on\w+\s*=/gi
-        ];
 
         for (const pattern of maliciousPatterns) {
           if (pattern.test(content)) {

@@ -1,4 +1,11 @@
 // 共享的文档存储模块
+export interface Version {
+  versionId: string;
+  savedAt: string;
+  savedBy: string;
+  content: string;
+}
+
 export interface Document {
   id: string;
   title: string;
@@ -8,6 +15,7 @@ export interface Document {
   status: 'active' | 'deleted';
   draftContent?: string;
   draftLastModified?: string;
+  versions?: Version[];
 }
 
 // 使用全局变量来确保在开发模式下数据持久化
@@ -37,13 +45,22 @@ export const documentStorage = {
       throw new Error('文档已存在');
     }
 
+    const now = new Date().toISOString();
+    const initialVersion: Version = {
+      versionId: `${id}-v1`,
+      savedAt: now,
+      savedBy: username,
+      content: content || '<p>开始写作...</p>'
+    };
+
     const document: Document = {
       id,
       title,
       content: content || '<p>开始写作...</p>',
-      lastModified: new Date().toISOString(),
+      lastModified: now,
       collaborators: [username],
-      status: 'active'
+      status: 'active',
+      versions: [initialVersion]
     };
 
     documents[id] = document;
@@ -63,13 +80,23 @@ export const documentStorage = {
       throw new Error('无权限编辑此文档');
     }
 
+    const now = new Date().toISOString();
+    const versionNumber = (document.versions?.length || 0) + 1;
+    const newVersion: Version = {
+      versionId: `${id}-v${versionNumber}`,
+      savedAt: now,
+      savedBy: username,
+      content
+    };
+
     // 更新文档
     documents[id] = {
       ...document,
       title: title || document.title,
       content,
-      lastModified: new Date().toISOString(),
-      collaborators: [...document.collaborators, username].filter((v, i, a) => a.indexOf(v) === i)
+      lastModified: now,
+      collaborators: [...document.collaborators, username].filter((v, i, a) => a.indexOf(v) === i),
+      versions: [...(document.versions || []), newVersion]
     };
 
     return documents[id];
@@ -195,6 +222,26 @@ export const documentStorage = {
   getDeletedDocuments(): Document[] {
     const documents = getDocumentStore();
     return Object.values(documents).filter(doc => doc.status === 'deleted') as Document[];
+  },
+
+  // 获取文档版本列表
+  getDocumentVersions(id: string): Version[] | undefined {
+    const documents = getDocumentStore();
+    const document = documents[id];
+    if (!document) {
+      throw new Error('文档不存在');
+    }
+    return document.versions;
+  },
+
+  // 获取指定版本
+  getDocumentVersion(id: string, versionId: string): Version | undefined {
+    const documents = getDocumentStore();
+    const document = documents[id];
+    if (!document) {
+      throw new Error('文档不存在');
+    }
+    return document.versions?.find(v => v.versionId === versionId);
   },
 
   // 获取所有文档（调试用）

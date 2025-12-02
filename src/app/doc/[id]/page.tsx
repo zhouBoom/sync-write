@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import CollaborativeEditor from '@/components/CollaborativeEditor';
 
@@ -35,20 +35,8 @@ export default function CollaborativeDocumentPage() {
   const [documentName, setDocumentName] = useState(document?.title || '');
   const [nameError, setNameError] = useState('');
 
-  // 检查登录状态
-  useEffect(() => {
-    const savedToken = localStorage.getItem('token');
-    if (!savedToken) {
-      router.push('/auth/login?redirect=' + encodeURIComponent(window.location.pathname));
-      return;
-    }
-    
-    setToken(savedToken);
-    fetchUserInfo(savedToken);
-  }, [router]);
-
   // 获取用户信息
-  const fetchUserInfo = async (token: string) => {
+  const fetchUserInfo = useCallback(async (token: string) => {
     try {
       const response = await fetch('/api/auth/me', {
         headers: {
@@ -69,7 +57,19 @@ export default function CollaborativeDocumentPage() {
       localStorage.removeItem('token');
       router.push('/auth/login?redirect=' + encodeURIComponent(window.location.pathname));
     }
-  };
+  }, [router, setUser]);
+
+  // 检查登录状态
+  useEffect(() => {
+    const savedToken = localStorage.getItem('token');
+    if (!savedToken) {
+      router.push('/auth/login?redirect=' + encodeURIComponent(window.location.pathname));
+      return;
+    }
+    
+    setToken(savedToken);
+    fetchUserInfo(savedToken);
+  }, [router, fetchUserInfo]);
 
   // 获取文档内容
   useEffect(() => {
@@ -140,31 +140,7 @@ export default function CollaborativeDocumentPage() {
     setContent(newContent);
   };
 
-  // 内容校验函数
-  const validateContent = (content: string): { valid: boolean; error?: string } => {
-    if (!content || content.trim() === '') {
-      return { valid: false, error: '文档内容不能为空' };
-    }
 
-    if (content.length > 50000) {
-      return { valid: false, error: '文档内容过长，最大支持50,000字符' };
-    }
-
-    // 检查是否包含恶意内容
-    const maliciousPatterns = [
-      /<script[^>]*>.*?<\/script>/gi,
-      /javascript:/gi,
-      /on\w+\s*=/gi
-    ];
-
-    for (const pattern of maliciousPatterns) {
-      if (pattern.test(content)) {
-        return { valid: false, error: '文档包含不安全的内容' };
-      }
-    }
-
-    return { valid: true };
-  };
 
   // 处理保存
   const handleSave = async () => {
@@ -394,7 +370,7 @@ export default function CollaborativeDocumentPage() {
           <h3 className="text-lg font-semibold text-blue-900 mb-2">使用说明</h3>
           <ul className="text-sm text-blue-800 space-y-1">
             <li>• 多人可以同时编辑此文档，内容会实时同步</li>
-            <li>• 文档会自动保存，也可以手动点击"保存文档"按钮</li>
+            <li>• 文档会自动保存，也可以手动点击&lsquo;保存文档&rsquo;按钮</li>
             <li>• 在线用户会显示在编辑器上方</li>
             <li>• 支持富文本编辑，包括标题、粗体、斜体、列表等格式</li>
             <li>• 文档内容会进行安全校验，不支持危险内容</li>

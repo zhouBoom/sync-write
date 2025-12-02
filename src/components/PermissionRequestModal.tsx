@@ -37,7 +37,7 @@ export default function PermissionRequestModal({
       await onSubmit(reason.trim());
       setReason('');
       onClose();
-    } catch (error) {
+    } catch {
       setError('申请提交失败，请稍后重试');
     } finally {
       setIsSubmitting(false);
@@ -74,6 +74,7 @@ export default function PermissionRequestModal({
 
           <div className="mb-4">
             <label className="block text-sm font-medium text-gray-700 mb-1">申请理由</label>
+            {error && <p className="text-red-500 text-sm mb-2">{error}</p>}
             <textarea
               value={reason}
               onChange={(e) => setReason(e.target.value)}

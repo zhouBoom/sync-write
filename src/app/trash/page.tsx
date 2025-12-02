@@ -2,15 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-
-interface Document {
-  id: string;
-  title: string;
-  content: string;
-  lastModified: string;
-  collaborators: string[];
-  status: 'active' | 'deleted';
-}
+import { Document } from '@/lib/document-storage';
 
 interface User {
   id: string;
@@ -75,7 +67,7 @@ export default function TrashPage() {
         if (response.ok) {
           const data = await response.json();
           // Convert object to array
-          const docsArray = Object.values(data.documents);
+          const docsArray = Object.values(data.documents) as Document[];
           // 过滤出已删除的文档
           const deletedDocs = docsArray.filter(doc => doc.status === 'deleted');
           // Sort by last modified

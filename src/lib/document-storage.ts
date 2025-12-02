@@ -1,4 +1,11 @@
 // 共享的文档存储模块
+export interface DocumentVersion {
+  id: string;
+  saveTime: string;
+  userId: string;
+  content: string;
+}
+
 export interface Document {
   id: string;
   title: string;
@@ -8,6 +15,7 @@ export interface Document {
   status: 'active' | 'deleted';
   draftContent?: string;
   draftLastModified?: string;
+  versions: DocumentVersion[];
 }
 
 // 使用全局变量来确保在开发模式下数据持久化
@@ -43,7 +51,8 @@ export const documentStorage = {
       content: content || '<p>开始写作...</p>',
       lastModified: new Date().toISOString(),
       collaborators: [username],
-      status: 'active'
+      status: 'active',
+      versions: []
     };
 
     documents[id] = document;
@@ -111,14 +120,24 @@ export const documentStorage = {
       throw new Error('无权限编辑此文档');
     }
 
-    // 发布草稿
+    // 创建新版本记录
+    const newVersion: DocumentVersion = {
+      id: Date.now().toString(),
+      saveTime: new Date().toISOString(),
+      userId: username,
+      content: document.draftContent || document.content
+    };
+
+    // 发布草稿并添加版本记录
     documents[id] = {
       ...document,
       content: document.draftContent || document.content,
       lastModified: new Date().toISOString(),
       // 发布后清空草稿
       draftContent: undefined,
-      draftLastModified: undefined
+      draftLastModified: undefined,
+      // 添加新版本记录
+      versions: [newVersion, ...document.versions]
     };
 
     return documents[id];
@@ -195,6 +214,55 @@ export const documentStorage = {
   getDeletedDocuments(): Document[] {
     const documents = getDocumentStore();
     return Object.values(documents).filter(doc => doc.status === 'deleted') as Document[];
+  },
+
+  // 获取文档的所有版本
+  getDocumentVersions(id: string): DocumentVersion[] {
+    const documents = getDocumentStore();
+    const document = documents[id];
+    if (!document) {
+      throw new Error('文档不存在');
+    }
+    return document.versions;
+  },
+
+  // 获取特定版本的内容
+  getDocumentVersion(id: string, versionId: string): DocumentVersion | undefined {
+    const documents = getDocumentStore();
+    const document = documents[id];
+    if (!document) {
+      throw new Error('文档不存在');
+    }
+    return document.versions.find(version => version.id === versionId);
+  },
+
+  // 恢复到特定版本（将版本内容写入当前文档，但不直接保存）
+  restoreToVersion(id: string, versionId: string, username: string): Document {
+    const documents = getDocumentStore();
+    const document = documents[id];
+    if (!document) {
+      throw new Error('文档不存在');
+    }
+
+    // 检查用户是否有权限编辑
+    if (!document.collaborators.includes(username)) {
+      throw new Error('无权限编辑此文档');
+    }
+
+    // 找到要恢复的版本
+    const version = document.versions.find(v => v.id === versionId);
+    if (!version) {
+      throw new Error('版本不存在');
+    }
+
+    // 将版本内容写入当前文档的草稿区
+    documents[id] = {
+      ...document,
+      draftContent: version.content,
+      draftLastModified: new Date().toISOString()
+    };
+
+    return documents[id];
   },
 
   // 获取所有文档（调试用）

@@ -1,22 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcrypt';
 
-const prisma = new PrismaClient();
+// Mock user storage
+const users: { [key: string]: { id: string; username: string; email: string; password: string } } = {};
 
 export async function POST(request: NextRequest) {
   try {
     const { username, email, password } = await request.json();
 
     // Check if user already exists
-    const existingUser = await prisma.user.findFirst({
-      where: {
-        OR: [
-          { username },
-          { email }
-        ]
-      }
-    });
+    const existingUser = Object.values(users).find(
+      user => user.username === username || user.email === email
+    );
 
     if (existingUser) {
       return NextResponse.json({ error: '用户名或邮箱已存在' }, { status: 400 });
@@ -26,13 +21,13 @@ export async function POST(request: NextRequest) {
     const hashedPassword = await bcrypt.hash(password, 10);
 
     // Create user
-    const user = await prisma.user.create({
-      data: {
-        username,
-        email,
-        password: hashedPassword
-      }
-    });
+    const userId = Date.now().toString();
+    users[username] = {
+      id: userId,
+      username,
+      email,
+      password: hashedPassword
+    };
 
     return NextResponse.json({ message: '注册成功' }, { status: 201 });
   } catch (error) {

@@ -3,14 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import PermissionRequestModal from '@/components/PermissionRequestModal';
-
-interface Document {
-  id: string;
-  title: string;
-  content: string;
-  lastModified: string;
-  collaborators: string[];
-}
+import { Document } from '@/lib/document-storage';
 
 interface User {
   id: string;
@@ -77,7 +70,7 @@ export default function DocumentsPage() {
         if (response.ok) {
           const data = await response.json();
           // Convert object to array
-          const docsArray = Object.values(data.documents);
+          const docsArray = Object.values(data.documents) as Document[];
           // 过滤出活动文档（未删除的）
           const activeDocs = docsArray.filter(doc => doc.status === 'active');
           // Sort by last modified

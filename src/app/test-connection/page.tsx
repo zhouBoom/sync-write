@@ -6,7 +6,7 @@ import io from 'socket.io-client';
 export default function TestConnection() {
   const [status, setStatus] = useState<string>('未连接');
   const [messages, setMessages] = useState<string[]>([]);
-  const [socket, setSocket] = useState<any>(null);
+  const [socket, setSocket] = useState<WebSocket | null>(null);
 
   useEffect(() => {
     const addMessage = (msg: string) => {
@@ -63,6 +63,7 @@ export default function TestConnection() {
       addMessage(`用户离开: ${JSON.stringify(data)}`);
     });
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSocket(newSocket);
 
     return () => {

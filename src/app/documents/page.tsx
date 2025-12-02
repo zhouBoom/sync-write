@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import PermissionRequestModal from '@/components/PermissionRequestModal';
 
@@ -27,19 +27,8 @@ export default function DocumentsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedDocument, setSelectedDocument] = useState<Document | null>(null);
 
-  // Check login status
-  useEffect(() => {
-    const savedToken = localStorage.getItem('token');
-    if (!savedToken) {
-      router.push('/auth/login');
-      return;
-    }
-    setToken(savedToken);
-    fetchUserInfo(savedToken);
-  }, [router]);
-
   // Fetch user info
-  const fetchUserInfo = async (token: string) => {
+  const fetchUserInfo = useCallback(async (token: string) => {
     try {
       const response = await fetch('/api/auth/me', {
         headers: {
@@ -59,7 +48,18 @@ export default function DocumentsPage() {
       localStorage.removeItem('token');
       router.push('/auth/login');
     }
-  };
+  }, [router, setUser]);
+
+  // Check login status
+  useEffect(() => {
+    const savedToken = localStorage.getItem('token');
+    if (!savedToken) {
+      router.push('/auth/login');
+      return;
+    }
+    setToken(savedToken);
+    fetchUserInfo(savedToken);
+  }, [router, fetchUserInfo]);
 
   // Fetch documents
   useEffect(() => {

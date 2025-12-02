@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 
 interface Document {
@@ -34,10 +34,10 @@ export default function TrashPage() {
     }
     setToken(savedToken);
     fetchUserInfo(savedToken);
-  }, [router]);
+  }, [router, fetchUserInfo]);
 
   // Fetch user info
-  const fetchUserInfo = async (token: string) => {
+  const fetchUserInfo = useCallback(async (token: string) => {
     try {
       const response = await fetch('/api/auth/me', {
         headers: {
@@ -57,7 +57,7 @@ export default function TrashPage() {
       localStorage.removeItem('token');
       router.push('/auth/login');
     }
-  };
+  }, [router]);
 
   // Fetch deleted documents (currently using debug endpoint since no actual delete functionality)
   useEffect(() => {

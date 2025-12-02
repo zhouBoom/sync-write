@@ -145,10 +145,9 @@ export function createWebSocketServer(port: number = 3002) {
 
     // 处理断开连接
     socket.on('disconnect', () => {
-      console.log('用户断开连接:', socket.id);
-      
       const userInfo = userConnections.get(socket.id);
       if (userInfo) {
+        console.log('用户断开连接:', socket.id, '用户名:', userInfo.username);
         const { documentId, username } = userInfo;
         
         // 从文档房间中移除
@@ -163,6 +162,7 @@ export function createWebSocketServer(port: number = 3002) {
 
         // 通知其他用户有用户离开
         socket.to(documentId).emit('user-left', {
+          username,
           users: Array.from(documentRooms.get(documentId) || [])
             .map(socketId => {
               const user = userConnections.get(socketId);

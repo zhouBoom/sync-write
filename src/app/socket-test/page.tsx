@@ -20,9 +20,9 @@ export default function SocketTest() {
       addMessage(`WebSocket断开连接: ${reason}`);
     };
 
-    const handleConnectError = (error: any) => {
+    const handleConnectError = (error: unknown) => {
       setConnectionStatus('❌ 连接错误');
-      addMessage(`WebSocket连接错误: ${error.message}`);
+      addMessage(`WebSocket连接错误: ${error instanceof Error ? error.message : String(error)}`);
     };
 
     const addMessage = (message: string) => {

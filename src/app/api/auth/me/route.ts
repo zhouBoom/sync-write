@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 
 export async function GET(request: Request) {
   try {
-    const authHeader = request.headers.get('authorization');
+    const authHeader = request.headers.get('Authorization');
     if (!authHeader) {
       return NextResponse.json({ error: 'No authorization header' }, { status: 401 });
     }

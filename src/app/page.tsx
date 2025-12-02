@@ -1,23 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import React from 'react';
+import React, { useCallback } from 'react';
 
 export default function Home() {
-  const [token, setToken] = React.useState('');
+  // const [token, setToken] = React.useState('');
   const [user, setUser] = React.useState<{ id: string; username: string } | null>(null);
 
-  // Check login status on component mount
-  React.useEffect(() => {
-    const savedToken = localStorage.getItem('token');
-    if (savedToken) {
-      setToken(savedToken);
-      fetchUserInfo(savedToken);
-    }
-  }, []);
-
   // Fetch user info from /api/auth/me
-    const fetchUserInfo = async (token: string) => {
+  const fetchUserInfo = useCallback(async (token: string) => {
       try {
         const response = await fetch('/api/auth/me', {
           headers: {
@@ -32,7 +23,15 @@ export default function Home() {
       } catch (error) {
         console.error('Error fetching user info:', error);
       }
-    };
+    }, [setUser]);
+
+  // Check login status on component mount
+  React.useEffect(() => {
+    const savedToken = localStorage.getItem('token');
+    if (savedToken) {
+      fetchUserInfo(savedToken);
+    }
+  }, [fetchUserInfo]);
 
     // Handle logout
     const handleLogout = () => {

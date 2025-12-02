@@ -30,6 +30,10 @@ export async function POST(request: Request) {
       document
     });
   } catch (error) {
+    console.error('创建文档时出错:', error);
+    if (error instanceof Error) {
+      return NextResponse.json({ error: error.message || '创建失败' }, { status: 500 });
+    }
     return NextResponse.json({ error: '创建失败' }, { status: 500 });
   }
 }

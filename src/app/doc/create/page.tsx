@@ -33,7 +33,7 @@ export default function CreateDocumentPage() {
           return;
         }
 
-        const userData = await userResponse.json();
+
         
         // 创建新文档（使用更随机的ID避免冲突）
         const documentId = `doc-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;

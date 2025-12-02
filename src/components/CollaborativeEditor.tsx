@@ -2,7 +2,7 @@
 
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { Socket } from 'socket.io-client';
 import io from 'socket.io-client';
 
@@ -73,12 +73,8 @@ export default function CollaborativeEditor({
 }: CollaborativeEditorProps) {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [onlineUsers, setOnlineUsers] = useState<OnlineUser[]>([]);
-  const [localCollaborators, setLocalCollaborators] = useState<OnlineUser[]>([
-    // 模拟本地协作者
-    { id: 'user_12345678', username: '张三', color: getFixedColor('user_12345678') },
-    { id: 'user_87654321', username: '李四', color: getFixedColor('user_87654321') },
-    { id: 'user_11223344', username: '王五', color: getFixedColor('user_11223344') },
-  ]);
+  // 开发测试：添加默认测试用户
+  const [isTestMode, setIsTestMode] = useState(true);
   const [isConnected, setIsConnected] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const saveTimeoutRef = useRef<NodeJS.Timeout>();
@@ -131,9 +127,6 @@ export default function CollaborativeEditor({
           userId
         });
       }
-      
-      // 更新本地协作者的光标位置（模拟）
-      updateLocalCollaboratorsCursor();
     },
     editorProps: {
       attributes: {
@@ -142,56 +135,96 @@ export default function CollaborativeEditor({
     },
   });
   
-  // 更新本地协作者的光标位置（模拟）
-  const updateLocalCollaboratorsCursor = () => {
-    if (!editor || !editorContentRef.current) return;
+  // 将selection转换为页面坐标
+  const updateCollaboratorCursorPosition = (user: OnlineUser) => {
+    if (!editor || !editorContentRef.current) {
+      console.log('Missing editor or editorContentRef');
+      return user;
+    }
     
     const contentElement = editorContentRef.current.querySelector('.ProseMirror');
-    if (!contentElement) return;
+    if (!contentElement) {
+      console.log('Cannot find ProseMirror element');
+      return user;
+    }
     
-    setLocalCollaborators(prev => prev.map(collaborator => {
-      // 模拟随机位置变化
-      const randomPosition = Math.floor(Math.random() * editor.state.doc.content.size);
-      const pos = Math.max(0, Math.min(randomPosition, editor.state.doc.content.size));
+    if (!user.selection) {
+      console.log('No selection for user:', user.id);
+      return { ...user, selection: { from: 0, to: 0 } };
+    }
+    
+    try {
+      // 确保selection在有效范围内
+      const docSize = editor.state.doc.content.size;
+      const safeFrom = Math.max(0, Math.min(user.selection.from, docSize));
+      const safeTo = Math.max(0, Math.min(user.selection.to, docSize));
       
       // 获取光标位置
-      const cursorPos = editor.view.coordsAtPos(pos);
+      const cursorPos = editor.view.coordsAtPos(safeFrom);
       const contentRect = contentElement.getBoundingClientRect();
       
-      return {
-        ...collaborator,
-        cursor: {
-          x: cursorPos.left - contentRect.left,
-          y: cursorPos.top - contentRect.top,
-        },
-        selection: { from: pos, to: pos },
+      const cursor = {
+        x: cursorPos.left - contentRect.left,
+        y: cursorPos.top - contentRect.top,
       };
-    }));
+      
+      console.log(`Updated cursor for ${user.username}:`, cursor);
+      
+      return {
+        ...user,
+        selection: { from: safeFrom, to: safeTo },
+        cursor,
+      };
+    } catch (error) {
+      console.error('Failed to get cursor position:', error);
+      return { ...user, cursor: { x: 20, y: 20 } };
+    }
   };
   
   // 渲染协作者光标
   const renderCollaboratorCursor = (collaborator: OnlineUser) => {
-    if (!collaborator.cursor || !editorContentRef.current) return null;
+    if (!editorContentRef.current) return null;
+    
+    // 如果cursor还没初始化，先尝试更新
+    let cursor = collaborator.cursor;
+    if (!cursor && collaborator.selection) {
+      const updatedUser = updateCollaboratorCursorPosition(collaborator);
+      cursor = updatedUser.cursor;
+    }
+    
+    // 确保光标始终可见
+    if (!cursor) {
+      cursor = { x: 20, y: 20 };
+    }
+    
+    console.log(`Rendering cursor for ${collaborator.username} at:`, cursor);
     
     return (
       <div
         key={collaborator.id}
-        className="absolute pointer-events-none z-10"
+        className="absolute pointer-events-none z-50"
         style={{
-          left: `${collaborator.cursor.x}px`,
-          top: `${collaborator.cursor.y}px`,
+          left: `${cursor.x}px`,
+          top: `${cursor.y}px`,
           transform: 'translateX(-1px)',
+          zIndex: 1000,
         }}
       >
         {/* 光标竖线 */}
         <div
-          className="w-0.5 h-6"
-          style={{ backgroundColor: collaborator.color }}
+          className="w-1 h-8 animate-pulse"
+          style={{ 
+            backgroundColor: collaborator.color,
+            boxShadow: `0 0 4px ${collaborator.color}`,
+          }}
         ></div>
         {/* 用户名标签 */}
         <div
-          className="absolute -top-6 left-0 px-2 py-1 rounded text-xs font-medium text-white shadow-md"
-          style={{ backgroundColor: collaborator.color }}
+          className="absolute -top-8 left-0 px-2 py-1 rounded text-xs font-medium text-white shadow-lg whitespace-nowrap"
+          style={{ 
+            backgroundColor: collaborator.color,
+            zIndex: 1001,
+          }}
         >
           {collaborator.username} ({getUserIdSuffix(collaborator.id)})
         </div>
@@ -318,24 +351,49 @@ export default function CollaborativeEditor({
 
     // 接收用户列表
     newSocket.on('users-list', (data: { users: OnlineUser[] }) => {
-      setOnlineUsers(data.users.filter(u => u.id !== userId));
+      setOnlineUsers(data.users.filter(u => u.id !== userId).map(user => ({
+        ...user,
+        selection: user.selection || { from: 0, to: 0 }
+      })));
     });
 
     // 有新用户加入
     newSocket.on('user-joined', (data: { users: OnlineUser[] }) => {
-      setOnlineUsers(data.users.filter(u => u.id !== userId));
+      setOnlineUsers(data.users.filter(u => u.id !== userId).map(user => ({
+        ...user,
+        selection: user.selection || { from: 0, to: 0 }
+      })));
     });
 
     // 有用户离开
     newSocket.on('user-left', (data: { users: OnlineUser[] }) => {
-      setOnlineUsers(data.users.filter(u => u.id !== userId));
+      setOnlineUsers(data.users.filter(u => u.id !== userId).map(user => ({
+        ...user,
+        selection: user.selection || { from: 0, to: 0 }
+      })));
     });
 
     // 接收内容更新
     newSocket.on('content-updated', (data: { content: string; userId: string }) => {
       if (data.userId !== userId && editor) {
-        editor.commands.setContent(data.content, { history: false });
+        editor.commands.setContent(data.content);
       }
+    });
+
+    // 接收selection更新
+    newSocket.on('selection-updated', (data: { selection: { from: number; to: number }; userId: string; username?: string }) => {
+      setOnlineUsers(prevUsers => {
+        return prevUsers.map(user => {
+          if (user.id === data.userId) {
+            const updatedUser = { 
+              ...user, 
+              selection: data.selection 
+            };
+            return updateCollaboratorCursorPosition(updatedUser);
+          }
+          return user;
+        });
+      });
     });
 
     setSocket(newSocket);
@@ -344,9 +402,49 @@ export default function CollaborativeEditor({
   // 同步内容变化
   useEffect(() => {
     if (editor && content !== editor.getHTML()) {
-      editor.commands.setContent(content, { history: false });
+      editor.commands.setContent(content);
     }
   }, [content, editor]);
+
+  // 更新所有协作者光标位置
+  const updateAllCursors = useCallback((_timestamp?: number) => {
+    if (!editor || !editorContentRef.current) return;
+    
+    setOnlineUsers(prevUsers => {
+      return prevUsers.map(user => updateCollaboratorCursorPosition(user));
+    });
+  }, [editor]);
+
+  // 当编辑器内容变化时更新所有协作者光标位置
+  useEffect(() => {
+    if (!editor || !editorContentRef.current) return;
+    
+    // 使用requestAnimationFrame确保DOM已更新
+    requestAnimationFrame(updateAllCursors);
+    
+    // 监听窗口resize事件，更新光标位置
+    window.addEventListener('resize', updateAllCursors);
+    
+    return () => {
+      window.removeEventListener('resize', updateAllCursors);
+    };
+  }, [editor]);
+
+  // 当onlineUsers变化时更新光标位置
+  useEffect(() => {
+    if (!editor || !editorContentRef.current) return;
+    
+    // 开发测试模式：添加测试用户
+    if (isTestMode && onlineUsers.length === 0) {
+      setOnlineUsers([
+        { id: 'test_user_1', username: '测试用户1', color: '#FF6B6B', selection: { from: 0, to: 0 } },
+        { id: 'test_user_2', username: '测试用户2', color: '#4ECDC4', selection: { from: 5, to: 5 } }
+      ]);
+      return;
+    }
+    
+    requestAnimationFrame(updateAllCursors);
+  }, [onlineUsers, updateAllCursors, editor, isTestMode]);
 
   // 清理函数
   useEffect(() => {
@@ -504,6 +602,16 @@ export default function CollaborativeEditor({
 
         {/* 右侧状态和控制 */}
         <div className="flex items-center gap-2">
+          {/* 测试模式开关 */}
+          <button
+            onClick={() => setIsTestMode(!isTestMode)}
+            className={`px-2 py-1 text-xs rounded ${
+              isTestMode ? 'bg-purple-500 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'
+            }`}
+          >
+            {isTestMode ? '测试模式: 开' : '测试模式: 关'}
+          </button>
+          
           {/* 在线用户列表 */}
           {onlineUsers.length > 0 && (
             <div className="flex items-center gap-2">
@@ -562,7 +670,7 @@ export default function CollaborativeEditor({
       <div className="bg-white relative" ref={editorContentRef}>
         <EditorContent editor={editor} />
         {/* 协作者光标覆盖层 */}
-        {localCollaborators.map(renderCollaboratorCursor)}
+        {onlineUsers.map(renderCollaboratorCursor)}
       </div>
 
       {/* 字数统计和状态 */}

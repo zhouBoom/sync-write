@@ -73,67 +73,31 @@ export default function CollaborativeEditor({
 }: CollaborativeEditorProps) {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [onlineUsers, setOnlineUsers] = useState<OnlineUser[]>([]);
-  const [localCollaborators, setLocalCollaborators] = useState<OnlineUser[]>([
-    // 模拟本地协作者
-    { id: 'user_12345678', username: '张三', color: getFixedColor('user_12345678') },
-    { id: 'user_87654321', username: '李四', color: getFixedColor('user_87654321') },
-    { id: 'user_11223344', username: '王五', color: getFixedColor('user_11223344') },
-  ]);
   const [isConnected, setIsConnected] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const saveTimeoutRef = useRef<NodeJS.Timeout>();
   const editorContentRef = useRef<HTMLDivElement | null>(null);
 
   const editor = useEditor({
-    extensions: [
-      StarterKit.configure({
-        heading: {
-          levels: [1, 2, 3, 4, 5, 6],
-        },
-      }),
-    ],
+    extensions: [StarterKit.configure({ heading: { levels: [1, 2, 3, 4, 5, 6] } })],
     content,
-    immediatelyRender: false,
     editable: !readOnly,
     onUpdate: ({ editor }) => {
       const newContent = editor.getHTML();
-      if (onChange) {
-        onChange(newContent);
-      }
-      
-      // 发送内容变化到协作服务器
-      if (socket && !readOnly) {
-        socket.emit('content-update', {
-          documentId,
-          content: newContent,
-          userId
-        });
-      }
-
-      // 自动保存
+      onChange?.(newContent);
+      socket?.emit('content-change', { documentId, content: newContent, userId });
       if (!readOnly) {
         setSaveStatus('saving');
-        if (saveTimeoutRef.current) {
-          clearTimeout(saveTimeoutRef.current);
-        }
-        saveTimeoutRef.current = setTimeout(() => {
-          autoSave(newContent);
-        }, 2000);
+        clearTimeout(saveTimeoutRef.current);
+        saveTimeoutRef.current = setTimeout(() => autoSave(newContent), 2000);
       }
     },
     onSelectionUpdate: ({ editor }) => {
-      // 发送光标位置变化
-      if (socket && !readOnly) {
-        const selection = editor.state.selection;
-        socket.emit('selection-update', {
-          documentId,
-          selection: { from: selection.from, to: selection.to },
-          userId
-        });
-      }
-      
-      // 更新本地协作者的光标位置（模拟）
-      updateLocalCollaboratorsCursor();
+      socket?.emit('selection-update', { 
+        documentId, 
+        selection: editor.state.selection, 
+        userId 
+      });
     },
     editorProps: {
       attributes: {
@@ -142,31 +106,44 @@ export default function CollaborativeEditor({
     },
   });
   
-  // 更新本地协作者的光标位置（模拟）
-  const updateLocalCollaboratorsCursor = () => {
+  // 处理协作者选择更新事件
+  const handleSelectionUpdated = (data: { userId: string; username: string; color: string; selection: { from: number; to: number } }) => {
     if (!editor || !editorContentRef.current) return;
     
     const contentElement = editorContentRef.current.querySelector('.ProseMirror');
     if (!contentElement) return;
     
-    setLocalCollaborators(prev => prev.map(collaborator => {
-      // 模拟随机位置变化
-      const randomPosition = Math.floor(Math.random() * editor.state.doc.content.size);
-      const pos = Math.max(0, Math.min(randomPosition, editor.state.doc.content.size));
-      
-      // 获取光标位置
-      const cursorPos = editor.view.coordsAtPos(pos);
-      const contentRect = contentElement.getBoundingClientRect();
-      
-      return {
-        ...collaborator,
-        cursor: {
-          x: cursorPos.left - contentRect.left,
-          y: cursorPos.top - contentRect.top,
-        },
-        selection: { from: pos, to: pos },
-      };
-    }));
+    // 获取光标位置
+    const cursorPos = editor.view.coordsAtPos(data.selection.from);
+    const contentRect = contentElement.getBoundingClientRect();
+    
+    setOnlineUsers(prevUsers => {
+      // 如果用户已经存在，更新其光标位置；否则添加新用户
+      const userIndex = prevUsers.findIndex(user => user.id === data.userId);
+      if (userIndex !== -1) {
+        const updatedUsers = [...prevUsers];
+        updatedUsers[userIndex] = {
+          ...updatedUsers[userIndex],
+          cursor: {
+            x: cursorPos.left - contentRect.left,
+            y: cursorPos.top - contentRect.top,
+          },
+          selection: data.selection,
+        };
+        return updatedUsers;
+      } else {
+        return [...prevUsers, {
+          id: data.userId,
+          username: data.username,
+          color: data.color,
+          cursor: {
+            x: cursorPos.left - contentRect.left,
+            y: cursorPos.top - contentRect.top,
+          },
+          selection: data.selection,
+        }];
+      }
+    });
   };
   
   // 渲染协作者光标
@@ -334,17 +311,20 @@ export default function CollaborativeEditor({
     // 接收内容更新
     newSocket.on('content-updated', (data: { content: string; userId: string }) => {
       if (data.userId !== userId && editor) {
-        editor.commands.setContent(data.content, { history: false });
+        editor.commands.setContent(data.content, { updateHistory: false });
       }
     });
 
+    // 接收协作者选择更新事件
+    newSocket.on('selection-updated', handleSelectionUpdated);
+
     setSocket(newSocket);
-  }, [token, documentId, userId, username, readOnly]);
+  }, [token, documentId, userId, username, readOnly, editor]);
 
   // 同步内容变化
   useEffect(() => {
     if (editor && content !== editor.getHTML()) {
-      editor.commands.setContent(content, { history: false });
+      editor.commands.setContent(content, { updateHistory: false });
     }
   }, [content, editor]);
 
@@ -562,7 +542,7 @@ export default function CollaborativeEditor({
       <div className="bg-white relative" ref={editorContentRef}>
         <EditorContent editor={editor} />
         {/* 协作者光标覆盖层 */}
-        {localCollaborators.map(renderCollaboratorCursor)}
+        {onlineUsers.map(renderCollaboratorCursor)}
       </div>
 
       {/* 字数统计和状态 */}

@@ -133,6 +133,7 @@ export class CollaborationServer {
             socket.to(documentId).emit('cursor-updated', {
               userId,
               username: user.username,
+              color: user.color, // 确保客户端可以获取到用户颜色
               cursor
             });
           }
@@ -153,6 +154,27 @@ export class CollaborationServer {
             socket.to(documentId).emit('selection-updated', {
               userId,
               username: user.username,
+              selection
+            });
+          }
+        }
+      });
+
+      // 处理客户端发送的selection-update事件（兼容新的事件名）
+      socket.on('selection-update', (data: { documentId: string; selection: { from: number; to: number }; userId: string }) => {
+        const { documentId, selection, userId } = data;
+        const room = this.rooms.get(documentId);
+        
+        if (room) {
+          const user = room.users.get(socket.id);
+          if (user) {
+            user.selection = selection;
+            
+            // 广播选择变化
+            socket.to(documentId).emit('selection-updated', {
+              userId,
+              username: user.username,
+              color: user.color, // 确保客户端可以获取到用户颜色
               selection
             });
           }

@@ -1,0 +1,75 @@
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id        String   @id @default(uuid())
+  username  String   @unique
+  email     String   @unique
+  password  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  documents Document[]
+  collaborations DocumentCollaborator[]
+  versions DocumentVersion[]
+  requests PermissionRequest[]
+}
+
+model Document {
+  id          String   @id @default(uuid())
+  title       String
+  content     String
+  ownerId     String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  isDeleted   Boolean  @default(false)
+  deletedAt   DateTime?
+
+  owner     User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  collaborators DocumentCollaborator[]
+  versions DocumentVersion[]
+  permissionRequests PermissionRequest[]
+}
+
+model DocumentCollaborator {
+  id          String   @id @default(uuid())
+  documentId  String
+  userId      String
+  role        String   @default("viewer")
+  createdAt   DateTime @default(now())
+
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, userId])
+}
+
+model DocumentVersion {
+  id          String   @id @default(uuid())
+  documentId  String
+  content     String
+  userId      String
+  saveTime    DateTime @default(now())
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PermissionRequest {
+  id          String   @id @default(uuid())
+  requesterId String
+  documentId  String
+  status      String   @default("pending")
+  reason      String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  requester User     @relation(fields: [requesterId], references: [id], onDelete: Cascade)
+  document  Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+}

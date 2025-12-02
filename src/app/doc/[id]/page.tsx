@@ -98,6 +98,7 @@ export default function CollaborativeDocumentPage() {
         if (response.ok) {
           const docData = await response.json();
           setDocument(docData);
+          setDocumentName(docData.title || '');
           // 如果存在草稿内容，则优先使用草稿内容
           setContent(docData.draftContent || docData.content);
         } else {
@@ -478,7 +479,7 @@ export default function CollaborativeDocumentPage() {
 
         {/* 版本历史模态框 */}
         {showVersionModal && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="fixed inset-0 bg-gray-900 opacity-50 flex items-center justify-center z-50">
             <div className="bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-[80vh] overflow-hidden">
               <div className="flex justify-between items-center p-6 border-b">
                 <h2 className="text-xl font-semibold text-gray-900">版本历史</h2>

@@ -73,8 +73,6 @@ export default function CollaborativeEditor({
 }: CollaborativeEditorProps) {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [onlineUsers, setOnlineUsers] = useState<OnlineUser[]>([]);
-  // 开发测试：添加默认测试用户
-  const [isTestMode, setIsTestMode] = useState(true);
   const [isConnected, setIsConnected] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const saveTimeoutRef = useRef<NodeJS.Timeout>();
@@ -116,6 +114,9 @@ export default function CollaborativeEditor({
           autoSave(newContent);
         }, 2000);
       }
+
+      // 内容变化时更新所有协作者光标位置
+      requestAnimationFrame(updateAllCursors);
     },
     onSelectionUpdate: ({ editor }) => {
       // 发送光标位置变化
@@ -351,26 +352,35 @@ export default function CollaborativeEditor({
 
     // 接收用户列表
     newSocket.on('users-list', (data: { users: OnlineUser[] }) => {
-      setOnlineUsers(data.users.filter(u => u.id !== userId).map(user => ({
-        ...user,
-        selection: user.selection || { from: 0, to: 0 }
-      })));
+      setOnlineUsers(data.users.filter(u => u.id !== userId).map(user => {
+        const userWithSelection = {
+          ...user,
+          selection: user.selection || { from: 0, to: 0 }
+        };
+        return updateCollaboratorCursorPosition(userWithSelection);
+      }));
     });
 
     // 有新用户加入
     newSocket.on('user-joined', (data: { users: OnlineUser[] }) => {
-      setOnlineUsers(data.users.filter(u => u.id !== userId).map(user => ({
-        ...user,
-        selection: user.selection || { from: 0, to: 0 }
-      })));
+      setOnlineUsers(data.users.filter(u => u.id !== userId).map(user => {
+        const userWithSelection = {
+          ...user,
+          selection: user.selection || { from: 0, to: 0 }
+        };
+        return updateCollaboratorCursorPosition(userWithSelection);
+      }));
     });
 
     // 有用户离开
     newSocket.on('user-left', (data: { users: OnlineUser[] }) => {
-      setOnlineUsers(data.users.filter(u => u.id !== userId).map(user => ({
-        ...user,
-        selection: user.selection || { from: 0, to: 0 }
-      })));
+      setOnlineUsers(data.users.filter(u => u.id !== userId).map(user => {
+        const userWithSelection = {
+          ...user,
+          selection: user.selection || { from: 0, to: 0 }
+        };
+        return updateCollaboratorCursorPosition(userWithSelection);
+      }));
     });
 
     // 接收内容更新
@@ -399,9 +409,9 @@ export default function CollaborativeEditor({
     setSocket(newSocket);
   }, [token, documentId, userId, username, readOnly]);
 
-  // 同步内容变化
+  // 初始化编辑器内容
   useEffect(() => {
-    if (editor && content !== editor.getHTML()) {
+    if (editor && !editor.getHTML()) {
       editor.commands.setContent(content);
     }
   }, [content, editor]);
@@ -434,17 +444,8 @@ export default function CollaborativeEditor({
   useEffect(() => {
     if (!editor || !editorContentRef.current) return;
     
-    // 开发测试模式：添加测试用户
-    if (isTestMode && onlineUsers.length === 0) {
-      setOnlineUsers([
-        { id: 'test_user_1', username: '测试用户1', color: '#FF6B6B', selection: { from: 0, to: 0 } },
-        { id: 'test_user_2', username: '测试用户2', color: '#4ECDC4', selection: { from: 5, to: 5 } }
-      ]);
-      return;
-    }
-    
     requestAnimationFrame(updateAllCursors);
-  }, [onlineUsers, updateAllCursors, editor, isTestMode]);
+  }, [onlineUsers, updateAllCursors, editor]);
 
   // 清理函数
   useEffect(() => {
@@ -602,16 +603,6 @@ export default function CollaborativeEditor({
 
         {/* 右侧状态和控制 */}
         <div className="flex items-center gap-2">
-          {/* 测试模式开关 */}
-          <button
-            onClick={() => setIsTestMode(!isTestMode)}
-            className={`px-2 py-1 text-xs rounded ${
-              isTestMode ? 'bg-purple-500 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'
-            }`}
-          >
-            {isTestMode ? '测试模式: 开' : '测试模式: 关'}
-          </button>
-          
           {/* 在线用户列表 */}
           {onlineUsers.length > 0 && (
             <div className="flex items-center gap-2">

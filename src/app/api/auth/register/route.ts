@@ -1,8 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcrypt';
+import { PrismaClient } from '@/generated/prisma/client';
 
-const prisma = new PrismaClient();
+let prisma: PrismaClient;
+
+if (process.env.NODE_ENV === 'production') {
+  prisma = new PrismaClient(null);
+} else {
+  if (!(global as any).prisma) {
+    (global as any).prisma = new PrismaClient(null);
+  }
+  prisma = (global as any).prisma;
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -19,7 +28,7 @@ export async function POST(request: NextRequest) {
     });
 
     if (existingUser) {
-      return NextResponse.json({ error: '用户名或邮箱已存在' }, { status: 400 });
+      return NextResponse.json({ error: 'User already exists' }, { status: 400 });
     }
 
     // Hash password
@@ -31,10 +40,13 @@ export async function POST(request: NextRequest) {
         username,
         email,
         password: hashedPassword
+      },
+      select: {
+        id: true,
+        username: true,
+        email: true
       }
     });
-
-    return NextResponse.json({ message: '注册成功' }, { status: 201 });
   } catch (error) {
     console.error('Registration error:', error);
     return NextResponse.json({ error: '注册失败，请重试' }, { status: 500 });

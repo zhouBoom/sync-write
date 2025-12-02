@@ -77,10 +77,10 @@ export default function TrashPage() {
           // Convert object to array
           const docsArray = Object.values(data.documents);
           // 过滤出已删除的文档
-          const deletedDocs = docsArray.filter(doc => doc.status === 'deleted');
+          const deletedDocs = docsArray.filter((doc: any) => doc.status === 'deleted');
           // Sort by last modified
-          deletedDocs.sort((a, b) => new Date(b.lastModified).getTime() - new Date(a.lastModified).getTime());
-          setDocuments(deletedDocs);
+          deletedDocs.sort((a: any, b: any) => new Date(b.lastModified).getTime() - new Date(a.lastModified).getTime());
+          setDocuments(deletedDocs as Document[]);
         } else {
           const errorData = await response.json();
           setError(errorData.error || '获取文档列表失败');

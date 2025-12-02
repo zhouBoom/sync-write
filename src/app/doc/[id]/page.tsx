@@ -151,6 +151,13 @@ export default function CollaborativeDocumentPage() {
     setContent(newContent);
   };
 
+  // 检查是否包含恶意内容
+  const maliciousPatterns = [
+    /<script[^>]*>.*?<\/script>/gi,
+    /javascript:/gi,
+    /on\w+\s*=/gi
+  ];
+
   // 内容校验函数
   const validateContent = (content: string): { valid: boolean; error?: string } => {
     if (!content || content.trim() === '') {
@@ -160,13 +167,6 @@ export default function CollaborativeDocumentPage() {
     if (content.length > 50000) {
       return { valid: false, error: '文档内容过长，最大支持50,000字符' };
     }
-
-    // 检查是否包含恶意内容
-    const maliciousPatterns = [
-      /<script[^>]*>.*?<\/script>/gi,
-      /javascript:/gi,
-      /on\w+\s*=/gi
-    ];
 
     for (const pattern of maliciousPatterns) {
       if (pattern.test(content)) {
@@ -179,7 +179,7 @@ export default function CollaborativeDocumentPage() {
 
   // 处理保存（由编辑器组件调用）
   const handleSave = async () => {
-    if (!token || !documentId) return;
+    if (!token || !documentId) return { success: false, error: '未找到文档或用户未登录' };
 
     try {
       const response = await fetch(`/api/documents/${documentId}`, {
@@ -249,7 +249,7 @@ export default function CollaborativeDocumentPage() {
       // 先发布草稿保存当前内容
       const saveResult = await handleSave();
       
-      if (saveResult.success) {
+      if (saveResult && saveResult.success) {
         // 然后更新文档标题
         const response = await fetch(`/api/documents/${documentId}`, {
           method: 'PUT',
@@ -274,7 +274,7 @@ export default function CollaborativeDocumentPage() {
           const errorData = await response.json();
           alert(`保存失败: ${errorData.error}`);
         }
-      } else {
+      } else if (saveResult) {
         // 如果保存内容失败，显示错误提示
         alert(`保存失败: ${saveResult.error}`);
       }
@@ -478,7 +478,7 @@ export default function CollaborativeDocumentPage() {
 
         {/* 版本历史模态框 */}
         {showVersionModal && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="fixed inset-0 bg-black/20 flex items-center justify-center z-50 backdrop-blur-sm">
             <div className="bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-[80vh] overflow-hidden">
               <div className="flex justify-between items-center p-6 border-b">
                 <h2 className="text-xl font-semibold text-gray-900">版本历史</h2>

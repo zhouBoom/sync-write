@@ -73,8 +73,6 @@ export default function CollaborativeEditor({
 }: CollaborativeEditorProps) {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [onlineUsers, setOnlineUsers] = useState<OnlineUser[]>([]);
-  // 开发测试：添加默认测试用户
-  const [isTestMode, setIsTestMode] = useState(true);
   const [isConnected, setIsConnected] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const saveTimeoutRef = useRef<NodeJS.Timeout>();
@@ -383,8 +381,10 @@ export default function CollaborativeEditor({
     // 接收selection更新
     newSocket.on('selection-updated', (data: { selection: { from: number; to: number }; userId: string; username?: string }) => {
       setOnlineUsers(prevUsers => {
-        return prevUsers.map(user => {
+        let found = false;
+        const updatedUsers = prevUsers.map(user => {
           if (user.id === data.userId) {
+            found = true;
             const updatedUser = { 
               ...user, 
               selection: data.selection 
@@ -393,7 +393,27 @@ export default function CollaborativeEditor({
           }
           return user;
         });
+        
+        // 如果是新用户，添加到列表
+        if (!found && data.username) {
+          updatedUsers.push({
+            id: data.userId,
+            username: data.username,
+            color: getFixedColor(data.userId),
+            selection: data.selection,
+            cursor: updateCollaboratorCursorPosition({
+              id: data.userId,
+              username: data.username,
+              color: getFixedColor(data.userId),
+              selection: data.selection
+            }).cursor
+          });
+        }
+        
+        return updatedUsers;
       });
+      // 强制触发一次光标位置更新
+      setTimeout(() => updateAllCursors(), 0);
     });
 
     setSocket(newSocket);
@@ -423,10 +443,15 @@ export default function CollaborativeEditor({
     requestAnimationFrame(updateAllCursors);
     
     // 监听窗口resize事件，更新光标位置
-    window.addEventListener('resize', updateAllCursors);
+    const handleResize = () => updateAllCursors();
+    const handleScroll = () => updateAllCursors();
+    
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('scroll', handleScroll);
     
     return () => {
-      window.removeEventListener('resize', updateAllCursors);
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('scroll', handleScroll);
     };
   }, [editor]);
 
@@ -434,17 +459,8 @@ export default function CollaborativeEditor({
   useEffect(() => {
     if (!editor || !editorContentRef.current) return;
     
-    // 开发测试模式：添加测试用户
-    if (isTestMode && onlineUsers.length === 0) {
-      setOnlineUsers([
-        { id: 'test_user_1', username: '测试用户1', color: '#FF6B6B', selection: { from: 0, to: 0 } },
-        { id: 'test_user_2', username: '测试用户2', color: '#4ECDC4', selection: { from: 5, to: 5 } }
-      ]);
-      return;
-    }
-    
     requestAnimationFrame(updateAllCursors);
-  }, [onlineUsers, updateAllCursors, editor, isTestMode]);
+  }, [onlineUsers, updateAllCursors, editor]);
 
   // 清理函数
   useEffect(() => {
@@ -602,15 +618,7 @@ export default function CollaborativeEditor({
 
         {/* 右侧状态和控制 */}
         <div className="flex items-center gap-2">
-          {/* 测试模式开关 */}
-          <button
-            onClick={() => setIsTestMode(!isTestMode)}
-            className={`px-2 py-1 text-xs rounded ${
-              isTestMode ? 'bg-purple-500 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'
-            }`}
-          >
-            {isTestMode ? '测试模式: 开' : '测试模式: 关'}
-          </button>
+
           
           {/* 在线用户列表 */}
           {onlineUsers.length > 0 && (

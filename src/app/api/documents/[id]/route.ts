@@ -53,6 +53,13 @@ export async function PUT(
 
     const { id } = await params;
     const { title, content, action } = await request.json();
+    
+    // 恶意内容检测规则，全局定义以便所有分支使用
+    const maliciousPatterns = [
+      /<script[^>]*>.*?<\/script>/gi,
+      /javascript:/gi,
+      /on\w+\s*=/gi
+    ];
 
     const document = documentStorage.getDocument(id);
     if (!document) {
@@ -72,11 +79,6 @@ export async function PUT(
         }
 
         // 检查是否包含恶意内容
-        const maliciousPatterns = [
-          /<script[^>]*>.*?<\/script>/gi,
-          /javascript:/gi,
-          /on\w+\s*=/gi
-        ];
 
         for (const pattern of maliciousPatterns) {
           if (pattern.test(content)) {

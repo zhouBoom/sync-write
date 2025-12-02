@@ -90,13 +90,38 @@ export default function PermissionRequestsPage() {
     return new Date(dateString).toLocaleString('zh-CN');
   };
 
+  const [user, setUser] = useState(null);
+  const router = useRouter();
+
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    if (!token) {
+      router.push('/auth/login');
+      return;
+    }
+    // Fetch user data
+    const fetchUser = async () => {
+      try {
+        const res = await fetch('/api/auth/me', { headers: { Authorization: `Bearer ${token}` } });
+        const data = await res.json();
+        setUser(data.user);
+      } catch (err) {
+        router.push('/auth/login');
+      }
+    };
+    fetchUser();
+  }, [router]);
+
+  if (!user) {
+    return null;
+  }
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 p-6">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex justify-center items-center h-64">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
-          </div>
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+          <p className="text-gray-600">加载权限申请中...</p>
         </div>
       </div>
     );
@@ -104,10 +129,23 @@ export default function PermissionRequestsPage() {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-gray-50 p-6">
-        <div className="max-w-7xl mx-auto">
-          <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-            <p className="text-red-700">{error}</p>
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="max-w-md w-full bg-white rounded-lg shadow-sm p-6">
+          <h2 className="text-xl font-semibold text-gray-900 mb-4">加载权限申请失败</h2>
+          <p className="text-gray-600 mb-6">{error}</p>
+          <div className="flex space-x-4">
+            <button
+              onClick={() => window.location.reload()}
+              className="flex-1 bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700"
+            >
+              重试
+            </button>
+            <button
+              onClick={() => router.push('/documents')}
+              className="flex-1 bg-gray-300 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-400"
+            >
+              返回文档列表
+            </button>
           </div>
         </div>
       </div>
@@ -115,22 +153,59 @@ export default function PermissionRequestsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
-      <div className="max-w-7xl mx-auto">
-        {/* 页面标题 */}
-        <div className="mb-6">
-          <h1 className="text-3xl font-bold text-gray-900">权限审批</h1>
-          <p className="mt-2 text-gray-600">管理文档权限申请</p>
-        </div>
-
-        {/* 权限申请列表 */}
-        {requests.length === 0 ? (
-          <div className="bg-white rounded-lg shadow-sm p-8 text-center">
-            <p className="text-gray-500">暂无权限申请</p>
+    <div className="min-h-screen bg-gray-50">
+      {/* 顶部导航栏 */}
+      <nav className="bg-white shadow-sm border-b">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex justify-between items-center h-16">
+            <div className="flex items-center">
+              <h1 className="text-2xl font-bold text-gray-900 mr-4">SyncWrite</h1>
+              <span className="text-gray-500">|</span>
+              <span className="ml-4 text-gray-700">权限审批</span>
+            </div>
+            <div className="flex items-center space-x-4">
+              <span className="text-gray-600 text-sm">
+                欢迎, {user.username}
+              </span>
+              <button
+                onClick={() => router.push('/documents')}
+                className="bg-gray-300 text-gray-700 px-4 py-2 rounded-md text-sm font-medium hover:bg-gray-400"
+              >
+                返回文档列表
+              </button>
+              <button
+                onClick={() => {
+                  localStorage.removeItem('token');
+                  router.push('/auth/login');
+                }}
+                className="bg-red-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-red-700"
+              >
+                退出登录
+              </button>
+            </div>
           </div>
-        ) : (
-          <div className="space-y-4">
-            {requests.map((request) => (
+        </div>
+      </nav>
+
+      {/* 主要内容区域 */}
+      <main className="max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
+        <div className="bg-white rounded-lg shadow-sm">
+          <div className="px-4 py-5 sm:px-6">
+            <h3 className="text-lg leading-6 font-medium text-gray-900">权限审批</h3>
+            <p className="mt-1 text-sm text-gray-500">
+              处理其他用户的文档协作权限申请
+            </p>
+          </div>
+
+        <div className="border-t border-gray-200 p-6">
+          {/* 权限申请列表 */}
+          {requests.length === 0 ? (
+            <div className="text-center p-8">
+              <p className="text-gray-500">暂无权限申请</p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {requests.map((request) => (
               <div key={request.id} className="bg-white rounded-lg shadow-sm p-6">
                 <div className="flex justify-between items-start mb-4">
                   <div>
@@ -177,6 +252,7 @@ export default function PermissionRequestsPage() {
                 </div>
               </div>
             ))}
+          </div>
           </div>
         )}
       </div>

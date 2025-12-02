@@ -3,7 +3,7 @@ import { Server as SocketIOServer } from 'socket.io';
 
 // 存储文档房间和用户连接
 const documentRooms = new Map<string, Set<string>>();
-const userConnections = new Map<string, { socketId: string; username: string; documentId: string; color: string }>();
+const userConnections = new Map<string, { socketId: string; userId: string; username: string; documentId: string; color: string }>();
 
 // 生成随机颜色
 function generateRandomColor(): string {
@@ -89,7 +89,7 @@ export function createWebSocketServer(port: number = 3002) {
           .filter(Boolean)
           // 按userId去重
           .filter((user, index, self) => 
-            index === self.findIndex((u) => u.id === user.id)
+            user && index === self.findIndex((u) => u && u.id === user.id)
           );
 
         // 通知其他用户有新用户加入

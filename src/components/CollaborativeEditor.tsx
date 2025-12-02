@@ -5,6 +5,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { useEffect, useState, useRef } from 'react';
 import { Socket } from 'socket.io-client';
 import io from 'socket.io-client';
+import VersionHistoryModal from './VersionHistoryModal';
 
 // WebSocket服务器配置
 const SOCKET_SERVER_URL = process.env.NODE_ENV === 'production' 
@@ -44,7 +45,8 @@ export default function CollaborativeEditor({
   const [onlineUsers, setOnlineUsers] = useState<OnlineUser[]>([]);
   const [isConnected, setIsConnected] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-  const saveTimeoutRef = useRef<NodeJS.Timeout>();
+  const [isVersionHistoryOpen, setIsVersionHistoryOpen] = useState(false);
+  const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const editor = useEditor({
     extensions: [
@@ -135,6 +137,16 @@ export default function CollaborativeEditor({
       setSaveStatus('error');
       console.error('自动保存到草稿区网络错误:', error);
       alert('草稿保存失败，请检查网络连接');
+    }
+  };
+
+  // 处理版本恢复
+  const handleVersionRestore = (content: string) => {
+    if (editor) {
+      editor.commands.setContent(content);
+      setIsVersionHistoryOpen(false);
+      // 自动保存恢复的内容
+      autoSave(content);
     }
   };
 
@@ -246,7 +258,7 @@ export default function CollaborativeEditor({
     // 接收内容更新
     newSocket.on('content-updated', (data: { content: string; userId: string }) => {
       if (data.userId !== userId && editor) {
-        editor.commands.setContent(data.content, false);
+        editor.commands.setContent(data.content);
       }
     });
 
@@ -256,7 +268,7 @@ export default function CollaborativeEditor({
   // 同步内容变化
   useEffect(() => {
     if (editor && content !== editor.getHTML()) {
-      editor.commands.setContent(content, false);
+      editor.commands.setContent(content);
     }
   }, [content, editor]);
 
@@ -381,37 +393,67 @@ export default function CollaborativeEditor({
           <div className="w-px h-6 bg-gray-300"></div>
 
           {/* 其他功能 */}
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => editor.chain().focus().setParagraph().run()}
-              className={`px-2 py-1 text-sm rounded ${
-                editor.isActive('paragraph')
-                  ? 'bg-blue-500 text-white'
-                  : 'bg-white text-gray-700 hover:bg-gray-100'
-              }`}
-              disabled={readOnly}
-            >
-              段落
-            </button>
-            <button
-              onClick={() => editor.chain().focus().toggleBlockquote().run()}
-              className={`px-2 py-1 text-sm rounded ${
-                editor.isActive('blockquote')
-                  ? 'bg-blue-500 text-white'
-                  : 'bg-white text-gray-700 hover:bg-gray-100'
-              }`}
-              disabled={readOnly}
-            >
-              " 引用
-            </button>
-            <button
-              onClick={() => editor.chain().focus().setHorizontalRule().run()}
-              className="px-2 py-1 text-sm rounded bg-white text-gray-700 hover:bg-gray-100"
-              disabled={readOnly}
-            >
-              —
-            </button>
-          </div>
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => editor.chain().focus().setParagraph().run()}
+            className={`px-2 py-1 text-sm rounded ${
+              editor.isActive('paragraph')
+                ? 'bg-blue-500 text-white'
+                : 'bg-white text-gray-700 hover:bg-gray-100'
+            }`}
+            disabled={readOnly}
+          >
+            段落
+          </button>
+          <button
+            onClick={() => editor.chain().focus().toggleBlockquote().run()}
+            className={`px-2 py-1 text-sm rounded ${
+              editor.isActive('blockquote')
+                ? 'bg-blue-500 text-white'
+                : 'bg-white text-gray-700 hover:bg-gray-100'
+            }`}
+            disabled={readOnly}
+          >
+            " 引用
+          </button>
+          <button
+            onClick={() => editor.chain().focus().setHorizontalRule().run()}
+            className="px-2 py-1 text-sm rounded bg-white text-gray-700 hover:bg-gray-100"
+            disabled={readOnly}
+          >
+            —
+          </button>
+        </div>
+
+        {/* 版本历史按钮 */}
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => setIsVersionHistoryOpen(true)}
+            className="px-2 py-1 text-sm rounded bg-white text-gray-700 hover:bg-gray-100"
+            title="版本历史"
+          >
+            <svg className="w-4 h-4 inline-block mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            版本历史
+          </button>
+
+          {/* 保存按钮 */}
+          <button
+            onClick={handleSave}
+            disabled={saveStatus === 'saving' || readOnly}
+            className={`px-2 py-1 text-sm rounded ${
+              saveStatus === 'saving'
+                ? 'bg-yellow-500 text-white'
+                : saveStatus === 'saved'
+                ? 'bg-green-500 text-white'
+                : 'bg-blue-500 text-white hover:bg-blue-600'
+            } disabled:opacity-50 disabled:cursor-not-allowed`}
+            title="保存文档"
+          >
+            {saveStatus === 'saving' ? '保存中...' : saveStatus === 'saved' ? '已保存' : '保存'}
+          </button>
+        </div>
         </div>
 
         {/* 右侧状态和控制 */}
@@ -489,6 +531,15 @@ export default function CollaborativeEditor({
           </span>
         </div>
       </div>
+
+      {/* 版本历史弹窗 */}
+      <VersionHistoryModal
+        isOpen={isVersionHistoryOpen}
+        onClose={() => setIsVersionHistoryOpen(false)}
+        documentId={documentId}
+        token={token}
+        onVersionRestore={handleVersionRestore}
+      />
     </div>
   );
 }

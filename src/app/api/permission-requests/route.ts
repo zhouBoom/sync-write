@@ -116,7 +116,6 @@ export async function PUT(request: Request) {
       const document = documentStorage.getDocument(updatedRequest.documentId);
       if (document && !document.collaborators.includes(updatedRequest.requesterUsername)) {
         document.collaborators.push(updatedRequest.requesterUsername);
-        documentStorage.saveDocument(document);
       }
     }
 

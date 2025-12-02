@@ -47,12 +47,14 @@ const COLOR_POOL = [
 
 // 获取用户ID后四位
 const getUserIdSuffix = (userId: string): string => {
+  if (!userId) return '';
   return userId.slice(-4);
 };
 
 // 获取固定颜色
 const getFixedColor = (userId: string): string => {
   // 使用用户ID的哈希值来选择颜色，确保每个用户都有固定颜色
+  if (!userId) return COLOR_POOL[0]; // 默认返回第一个颜色
   let hash = 0;
   for (let i = 0; i < userId.length; i++) {
     hash = userId.charCodeAt(i) + ((hash << 5) - hash);
@@ -73,12 +75,6 @@ export default function CollaborativeEditor({
 }: CollaborativeEditorProps) {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [onlineUsers, setOnlineUsers] = useState<OnlineUser[]>([]);
-  const [localCollaborators, setLocalCollaborators] = useState<OnlineUser[]>([
-    // 模拟本地协作者
-    { id: 'user_12345678', username: '张三', color: getFixedColor('user_12345678') },
-    { id: 'user_87654321', username: '李四', color: getFixedColor('user_87654321') },
-    { id: 'user_11223344', username: '王五', color: getFixedColor('user_11223344') },
-  ]);
   const [isConnected, setIsConnected] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const saveTimeoutRef = useRef<NodeJS.Timeout>();
@@ -132,8 +128,7 @@ export default function CollaborativeEditor({
         });
       }
       
-      // 更新本地协作者的光标位置（模拟）
-      updateLocalCollaboratorsCursor();
+      // 光标位置变化将通过socket自动同步
     },
     editorProps: {
       attributes: {
@@ -142,36 +137,11 @@ export default function CollaborativeEditor({
     },
   });
   
-  // 更新本地协作者的光标位置（模拟）
-  const updateLocalCollaboratorsCursor = () => {
-    if (!editor || !editorContentRef.current) return;
-    
-    const contentElement = editorContentRef.current.querySelector('.ProseMirror');
-    if (!contentElement) return;
-    
-    setLocalCollaborators(prev => prev.map(collaborator => {
-      // 模拟随机位置变化
-      const randomPosition = Math.floor(Math.random() * editor.state.doc.content.size);
-      const pos = Math.max(0, Math.min(randomPosition, editor.state.doc.content.size));
-      
-      // 获取光标位置
-      const cursorPos = editor.view.coordsAtPos(pos);
-      const contentRect = contentElement.getBoundingClientRect();
-      
-      return {
-        ...collaborator,
-        cursor: {
-          x: cursorPos.left - contentRect.left,
-          y: cursorPos.top - contentRect.top,
-        },
-        selection: { from: pos, to: pos },
-      };
-    }));
-  };
+
   
   // 渲染协作者光标
   const renderCollaboratorCursor = (collaborator: OnlineUser) => {
-    if (!collaborator.cursor || !editorContentRef.current) return null;
+    if (!collaborator || !collaborator.cursor || !editorContentRef.current) return null;
     
     return (
       <div
@@ -318,23 +288,74 @@ export default function CollaborativeEditor({
 
     // 接收用户列表
     newSocket.on('users-list', (data: { users: OnlineUser[] }) => {
-      setOnlineUsers(data.users.filter(u => u.id !== userId));
+      // 为每个用户添加颜色信息
+      const usersWithColor = (data.users || [])
+        .filter(u => u.id !== userId)
+        .map(user => ({
+          ...user,
+          color: getFixedColor(user.id || ''),
+        }));
+      setOnlineUsers(usersWithColor);
     });
 
     // 有新用户加入
-    newSocket.on('user-joined', (data: { users: OnlineUser[] }) => {
-      setOnlineUsers(data.users.filter(u => u.id !== userId));
+    newSocket.on('user-joined', (data: { userId: string; username: string; socketId: string }) => {
+      if (data.userId !== userId) {
+        setOnlineUsers(prevUsers => {
+          const currentUsers = prevUsers || [];
+          // 检查用户是否已经存在
+          if (!currentUsers.find(user => user.id === data.userId)) {
+            return [
+              ...currentUsers,
+              {
+                id: data.userId,
+                username: data.username,
+                color: getFixedColor(data.userId || ''),
+              }
+            ];
+          }
+          return currentUsers;
+        });
+      }
     });
 
     // 有用户离开
-    newSocket.on('user-left', (data: { users: OnlineUser[] }) => {
-      setOnlineUsers(data.users.filter(u => u.id !== userId));
+    newSocket.on('user-left', (data: { username: string; socketId: string }) => {
+      setOnlineUsers(prevUsers => prevUsers ? prevUsers.filter(user => user.id !== data.socketId) : []);
     });
 
     // 接收内容更新
     newSocket.on('content-updated', (data: { content: string; userId: string }) => {
       if (data.userId !== userId && editor) {
         editor.commands.setContent(data.content, { history: false });
+      }
+    });
+
+    // 接收远程选择区域更新
+    newSocket.on('selection-updated', (data: { userId: string; selection: { from: number; to: number } }) => {
+      if (data.userId !== userId && editor) {
+        // 更新远程用户的选择区域
+        setOnlineUsers(prevUsers => {
+          const currentUsers = prevUsers || [];
+          return currentUsers.map(user => {
+            if (user.id === data.userId) {
+              // 计算光标位置的坐标
+              const cursorPos = editor.view.coordsAtPos(data.selection.from);
+              const contentElement = editorContentRef.current?.querySelector('.ProseMirror');
+              const contentRect = contentElement?.getBoundingClientRect();
+              
+              return {
+                ...user,
+                cursor: contentRect ? {
+                  x: cursorPos.left - contentRect.left,
+                  y: cursorPos.top - contentRect.top,
+                } : undefined,
+                selection: data.selection,
+              };
+            }
+            return user;
+          });
+        });
       }
     });
 
@@ -505,7 +526,7 @@ export default function CollaborativeEditor({
         {/* 右侧状态和控制 */}
         <div className="flex items-center gap-2">
           {/* 在线用户列表 */}
-          {onlineUsers.length > 0 && (
+          {onlineUsers && onlineUsers.length > 0 && (
             <div className="flex items-center gap-2">
               <div className="flex gap-1">
                 {onlineUsers.map((user) => (
@@ -562,7 +583,7 @@ export default function CollaborativeEditor({
       <div className="bg-white relative" ref={editorContentRef}>
         <EditorContent editor={editor} />
         {/* 协作者光标覆盖层 */}
-        {localCollaborators.map(renderCollaboratorCursor)}
+        {onlineUsers && onlineUsers.map(renderCollaboratorCursor)}
       </div>
 
       {/* 字数统计和状态 */}

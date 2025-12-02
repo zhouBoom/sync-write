@@ -31,6 +31,35 @@ interface OnlineUser {
   selection?: { from: number; to: number };
 }
 
+// 固定颜色池
+const COLOR_POOL = [
+  '#FF6B6B', // 红色
+  '#4ECDC4', // 青色
+  '#45B7D1', // 蓝色
+  '#FFA07A', // 浅橙色
+  '#98D8C8', // 薄荷绿
+  '#F7DC6F', // 黄色
+  '#BB8FCE', // 紫色
+  '#85C1E9', // 天蓝色
+  '#F8B739', // 橙色
+  '#52B788', // 绿色
+];
+
+// 获取用户ID后四位
+const getUserIdSuffix = (userId: string): string => {
+  return userId.slice(-4);
+};
+
+// 获取固定颜色
+const getFixedColor = (userId: string): string => {
+  // 使用用户ID的哈希值来选择颜色，确保每个用户都有固定颜色
+  let hash = 0;
+  for (let i = 0; i < userId.length; i++) {
+    hash = userId.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  return COLOR_POOL[Math.abs(hash) % COLOR_POOL.length];
+};
+
 export default function CollaborativeEditor({ 
   documentId, 
   userId, 
@@ -44,9 +73,16 @@ export default function CollaborativeEditor({
 }: CollaborativeEditorProps) {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [onlineUsers, setOnlineUsers] = useState<OnlineUser[]>([]);
+  const [localCollaborators, setLocalCollaborators] = useState<OnlineUser[]>([
+    // 模拟本地协作者
+    { id: 'user_12345678', username: '张三', color: getFixedColor('user_12345678') },
+    { id: 'user_87654321', username: '李四', color: getFixedColor('user_87654321') },
+    { id: 'user_11223344', username: '王五', color: getFixedColor('user_11223344') },
+  ]);
   const [isConnected, setIsConnected] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const saveTimeoutRef = useRef<NodeJS.Timeout>();
+  const editorContentRef = useRef<HTMLDivElement | null>(null);
 
   const editor = useEditor({
     extensions: [
@@ -95,6 +131,9 @@ export default function CollaborativeEditor({
           userId
         });
       }
+      
+      // 更新本地协作者的光标位置（模拟）
+      updateLocalCollaboratorsCursor();
     },
     editorProps: {
       attributes: {
@@ -102,6 +141,63 @@ export default function CollaborativeEditor({
       },
     },
   });
+  
+  // 更新本地协作者的光标位置（模拟）
+  const updateLocalCollaboratorsCursor = () => {
+    if (!editor || !editorContentRef.current) return;
+    
+    const contentElement = editorContentRef.current.querySelector('.ProseMirror');
+    if (!contentElement) return;
+    
+    setLocalCollaborators(prev => prev.map(collaborator => {
+      // 模拟随机位置变化
+      const randomPosition = Math.floor(Math.random() * editor.state.doc.content.size);
+      const pos = Math.max(0, Math.min(randomPosition, editor.state.doc.content.size));
+      
+      // 获取光标位置
+      const cursorPos = editor.view.coordsAtPos(pos);
+      const contentRect = contentElement.getBoundingClientRect();
+      
+      return {
+        ...collaborator,
+        cursor: {
+          x: cursorPos.left - contentRect.left,
+          y: cursorPos.top - contentRect.top,
+        },
+        selection: { from: pos, to: pos },
+      };
+    }));
+  };
+  
+  // 渲染协作者光标
+  const renderCollaboratorCursor = (collaborator: OnlineUser) => {
+    if (!collaborator.cursor || !editorContentRef.current) return null;
+    
+    return (
+      <div
+        key={collaborator.id}
+        className="absolute pointer-events-none z-10"
+        style={{
+          left: `${collaborator.cursor.x}px`,
+          top: `${collaborator.cursor.y}px`,
+          transform: 'translateX(-1px)',
+        }}
+      >
+        {/* 光标竖线 */}
+        <div
+          className="w-0.5 h-6"
+          style={{ backgroundColor: collaborator.color }}
+        ></div>
+        {/* 用户名标签 */}
+        <div
+          className="absolute -top-6 left-0 px-2 py-1 rounded text-xs font-medium text-white shadow-md"
+          style={{ backgroundColor: collaborator.color }}
+        >
+          {collaborator.username} ({getUserIdSuffix(collaborator.id)})
+        </div>
+      </div>
+    );
+  };
 
   // 自动保存到草稿区
   const autoSave = async (content: string) => {
@@ -238,7 +334,7 @@ export default function CollaborativeEditor({
     // 接收内容更新
     newSocket.on('content-updated', (data: { content: string; userId: string }) => {
       if (data.userId !== userId && editor) {
-        editor.commands.setContent(data.content, false);
+        editor.commands.setContent(data.content, { history: false });
       }
     });
 
@@ -248,7 +344,7 @@ export default function CollaborativeEditor({
   // 同步内容变化
   useEffect(() => {
     if (editor && content !== editor.getHTML()) {
-      editor.commands.setContent(content, false);
+      editor.commands.setContent(content, { history: false });
     }
   }, [content, editor]);
 
@@ -463,8 +559,10 @@ export default function CollaborativeEditor({
 
 
       {/* 编辑器内容 */}
-      <div className="bg-white">
+      <div className="bg-white relative" ref={editorContentRef}>
         <EditorContent editor={editor} />
+        {/* 协作者光标覆盖层 */}
+        {localCollaborators.map(renderCollaboratorCursor)}
       </div>
 
       {/* 字数统计和状态 */}

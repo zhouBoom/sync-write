@@ -146,6 +146,10 @@ export async function PUT(
     }
   } catch (error) {
     console.error('API错误:', error);
+    // 提供更具体的错误信息
+    if (error instanceof Error) {
+      return NextResponse.json({ error: error.message || '操作失败' }, { status: 500 });
+    }
     return NextResponse.json({ error: '操作失败' }, { status: 500 });
   }
 }

@@ -73,11 +73,9 @@ export default function CollaborativeEditor({
 }: CollaborativeEditorProps) {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [onlineUsers, setOnlineUsers] = useState<OnlineUser[]>([]);
-  // 开发测试：添加默认测试用户
-  const [isTestMode, setIsTestMode] = useState(true);
   const [isConnected, setIsConnected] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-  const saveTimeoutRef = useRef<NodeJS.Timeout>();
+  const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const editorContentRef = useRef<HTMLDivElement | null>(null);
 
   const editor = useEditor({
@@ -138,18 +136,15 @@ export default function CollaborativeEditor({
   // 将selection转换为页面坐标
   const updateCollaboratorCursorPosition = (user: OnlineUser) => {
     if (!editor || !editorContentRef.current) {
-      console.log('Missing editor or editorContentRef');
       return user;
     }
     
     const contentElement = editorContentRef.current.querySelector('.ProseMirror');
     if (!contentElement) {
-      console.log('Cannot find ProseMirror element');
       return user;
     }
     
     if (!user.selection) {
-      console.log('No selection for user:', user.id);
       return { ...user, selection: { from: 0, to: 0 } };
     }
     
@@ -167,8 +162,6 @@ export default function CollaborativeEditor({
         x: cursorPos.left - contentRect.left,
         y: cursorPos.top - contentRect.top,
       };
-      
-      console.log(`Updated cursor for ${user.username}:`, cursor);
       
       return {
         ...user,
@@ -381,7 +374,7 @@ export default function CollaborativeEditor({
     });
 
     // 接收selection更新
-    newSocket.on('selection-updated', (data: { selection: { from: number; to: number }; userId: string; username?: string }) => {
+    newSocket.on('selection-updated', (data: { selection: { from: number; to: number }; userId: string; username?: string; documentId?: string }) => {
       setOnlineUsers(prevUsers => {
         return prevUsers.map(user => {
           if (user.id === data.userId) {
@@ -389,6 +382,7 @@ export default function CollaborativeEditor({
               ...user, 
               selection: data.selection 
             };
+            // 确保返回一个新对象以触发重新渲染
             return updateCollaboratorCursorPosition(updatedUser);
           }
           return user;
@@ -407,7 +401,7 @@ export default function CollaborativeEditor({
   }, [content, editor]);
 
   // 更新所有协作者光标位置
-  const updateAllCursors = useCallback((_timestamp?: number) => {
+  const updateAllCursors = useCallback(() => {
     if (!editor || !editorContentRef.current) return;
     
     setOnlineUsers(prevUsers => {
@@ -416,35 +410,36 @@ export default function CollaborativeEditor({
   }, [editor]);
 
   // 当编辑器内容变化时更新所有协作者光标位置
+  // 当editor初始化时，设置光标和选择区域
+  useEffect(() => {
+    if (editor) {
+      // 临时移除setupSelection函数调用，因为没有找到其定义
+    }
+  }, [editor]);
+
+  // 当编辑器内容变化时更新所有协作者光标位置
   useEffect(() => {
     if (!editor || !editorContentRef.current) return;
     
     // 使用requestAnimationFrame确保DOM已更新
-    requestAnimationFrame(updateAllCursors);
+    const frameId = requestAnimationFrame(() => updateAllCursors());
     
     // 监听窗口resize事件，更新光标位置
-    window.addEventListener('resize', updateAllCursors);
+    const handleResize = () => updateAllCursors();
+    window.addEventListener('resize', handleResize);
     
     return () => {
-      window.removeEventListener('resize', updateAllCursors);
+      cancelAnimationFrame(frameId);
+      window.removeEventListener('resize', handleResize);
     };
-  }, [editor]);
+  }, [editor, updateAllCursors]);
 
   // 当onlineUsers变化时更新光标位置
   useEffect(() => {
     if (!editor || !editorContentRef.current) return;
     
-    // 开发测试模式：添加测试用户
-    if (isTestMode && onlineUsers.length === 0) {
-      setOnlineUsers([
-        { id: 'test_user_1', username: '测试用户1', color: '#FF6B6B', selection: { from: 0, to: 0 } },
-        { id: 'test_user_2', username: '测试用户2', color: '#4ECDC4', selection: { from: 5, to: 5 } }
-      ]);
-      return;
-    }
-    
-    requestAnimationFrame(updateAllCursors);
-  }, [onlineUsers, updateAllCursors, editor, isTestMode]);
+    requestAnimationFrame(() => updateAllCursors());
+  }, [onlineUsers, updateAllCursors, editor]);
 
   // 清理函数
   useEffect(() => {
@@ -602,16 +597,6 @@ export default function CollaborativeEditor({
 
         {/* 右侧状态和控制 */}
         <div className="flex items-center gap-2">
-          {/* 测试模式开关 */}
-          <button
-            onClick={() => setIsTestMode(!isTestMode)}
-            className={`px-2 py-1 text-xs rounded ${
-              isTestMode ? 'bg-purple-500 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'
-            }`}
-          >
-            {isTestMode ? '测试模式: 开' : '测试模式: 关'}
-          </button>
-          
           {/* 在线用户列表 */}
           {onlineUsers.length > 0 && (
             <div className="flex items-center gap-2">

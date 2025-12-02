@@ -79,10 +79,10 @@ export default function DocumentsPage() {
           // Convert object to array
           const docsArray = Object.values(data.documents);
           // 过滤出活动文档（未删除的）
-          const activeDocs = docsArray.filter(doc => doc.status === 'active');
+          const activeDocs = docsArray.filter((doc: any) => doc.status === 'active');
           // Sort by last modified
-          activeDocs.sort((a, b) => new Date(b.lastModified).getTime() - new Date(a.lastModified).getTime());
-          setDocuments(activeDocs);
+          activeDocs.sort((a: any, b: any) => new Date(b.lastModified).getTime() - new Date(a.lastModified).getTime());
+          setDocuments(activeDocs as Document[]);
         } else {
           const errorData = await response.json();
           setError(errorData.error || '获取文档列表失败');

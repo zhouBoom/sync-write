@@ -52,7 +52,7 @@ export function createWebSocketServer(port: number = 3002) {
         
         // 检查是否已有相同userId的用户连接到该文档
         const existingUser = Array.from(userConnections.values())
-          .find(user => user.userId === userId && user.documentId === documentId);
+          .find(user => user.socketId === userId && user.documentId === documentId);
         
         if (existingUser) {
           // 如果已有相同userId的用户连接，移除旧连接
@@ -66,7 +66,6 @@ export function createWebSocketServer(port: number = 3002) {
         // 存储用户连接信息
         userConnections.set(socket.id, {
           socketId: socket.id,
-          userId: userId,
           username,
           documentId,
           color: generateRandomColor()
@@ -84,12 +83,12 @@ export function createWebSocketServer(port: number = 3002) {
         const roomUsers = Array.from(documentRooms.get(documentId) || [])
           .map(socketId => {
             const user = userConnections.get(socketId);
-            return user ? { id: user.userId, username: user.username, color: user.color } : null;
+            return user ? { id: user.socketId, username: user.username, color: user.color } : null;
           })
           .filter(Boolean)
           // 按userId去重
           .filter((user, index, self) => 
-            index === self.findIndex((u) => u.id === user.id)
+            user && index === self.findIndex((u) => u && u.id === user.id)
           );
 
         // 通知其他用户有新用户加入
@@ -166,7 +165,7 @@ export function createWebSocketServer(port: number = 3002) {
           users: Array.from(documentRooms.get(documentId) || [])
             .map(socketId => {
               const user = userConnections.get(socketId);
-              return user ? { id: user.userId, username: user.username, color: user.color } : null;
+              return user ? { id: user.socketId, username: user.username, color: user.color } : null;
             })
             .filter(Boolean)
         });

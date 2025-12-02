@@ -59,6 +59,13 @@ export async function PUT(
       return NextResponse.json({ error: '文档不存在' }, { status: 404 });
     }
 
+    // 检查是否包含恶意内容的正则表达式
+    const maliciousPatterns = [
+      /<script[^>]*>.*?<\/script>/gi,
+      /javascript:/gi,
+      /on\w+\s*=/gi
+    ];
+
     // 根据不同的操作类型执行不同的逻辑
     switch (action) {
       case 'updateDraft':
@@ -70,13 +77,6 @@ export async function PUT(
         if (content.length > 50000) {
           return NextResponse.json({ error: '文档内容过长，最大支持50,000字符' }, { status: 400 });
         }
-
-        // 检查是否包含恶意内容
-        const maliciousPatterns = [
-          /<script[^>]*>.*?<\/script>/gi,
-          /javascript:/gi,
-          /on\w+\s*=/gi
-        ];
 
         for (const pattern of maliciousPatterns) {
           if (pattern.test(content)) {

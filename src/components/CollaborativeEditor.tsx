@@ -23,6 +23,16 @@ interface CollaborativeEditorProps {
   readOnly?: boolean;
 }
 
+// 固定颜色池
+const COLOR_POOL = [
+  '#ef4444', // 红色
+  '#f59e0b', // 橙色
+  '#10b981', // 绿色
+  '#3b82f6', // 蓝色
+  '#8b5cf6', // 紫色
+  '#ec4899'  // 粉色
+];
+
 interface OnlineUser {
   id: string;
   username: string;
@@ -44,9 +54,18 @@ export default function CollaborativeEditor({
 }: CollaborativeEditorProps) {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [onlineUsers, setOnlineUsers] = useState<OnlineUser[]>([]);
+  // 本地模拟协作者 - 使用useRef避免重渲染
+  const localCollaboratorsRef = useRef<OnlineUser[]>([
+    { id: 'user_8a3k', username: '协作者A', color: COLOR_POOL[0] },
+    { id: 'user_9b7x', username: '协作者B', color: COLOR_POOL[1] },
+    { id: 'user_2c9m', username: '协作者C', color: COLOR_POOL[2] }
+  ]);
   const [isConnected, setIsConnected] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const saveTimeoutRef = useRef<NodeJS.Timeout>();
+  const editorContainerRef = useRef<HTMLDivElement>(null);
+  const [, setForceUpdate] = useState(0);
+  const forceUpdate = () => setForceUpdate(prev => prev + 1);
 
   const editor = useEditor({
     extensions: [
@@ -84,6 +103,11 @@ export default function CollaborativeEditor({
           autoSave(newContent);
         }, 2000);
       }
+      
+      // 更新本地协作者光标位置（输入时同步更新）
+      if (!readOnly) {
+        updateCollaboratorCursors(editor);
+      }
     },
     onSelectionUpdate: ({ editor }) => {
       // 发送光标位置变化
@@ -95,6 +119,11 @@ export default function CollaborativeEditor({
           userId
         });
       }
+      
+      // 更新本地协作者光标位置（模拟）
+      if (!readOnly) {
+        updateCollaboratorCursors(editor);
+      }
     },
     editorProps: {
       attributes: {
@@ -102,6 +131,36 @@ export default function CollaborativeEditor({
       },
     },
   });
+
+  // 处理readOnly状态变化
+  useEffect(() => {
+    if (editor) {
+      editor.setEditable(!readOnly);
+    }
+  }, [readOnly, editor]);
+
+  // 更新协作者光标位置 - 使用ref避免重渲染
+  const updateCollaboratorCursors = (editor: any) => {
+    const selection = editor.state.selection;
+    const domAtPos = editor.view.domAtPos(selection.from);
+    const rect = (domAtPos.node as Element).getBoundingClientRect();
+    
+    if (editorContainerRef.current) {
+      const containerRect = editorContainerRef.current.getBoundingClientRect();
+      
+      // 更新ref而不是state
+      localCollaboratorsRef.current = localCollaboratorsRef.current.map((user, index) => ({
+        ...user,
+        cursor: {
+          x: rect.left - containerRect.left + (index * 30), // 错开显示多个光标
+          y: rect.top - containerRect.top
+        }
+      }));
+      
+      // 强制更新光标UI
+      forceUpdate();
+    }
+  };
 
   // 自动保存到草稿区
   const autoSave = async (content: string) => {
@@ -238,7 +297,7 @@ export default function CollaborativeEditor({
     // 接收内容更新
     newSocket.on('content-updated', (data: { content: string; userId: string }) => {
       if (data.userId !== userId && editor) {
-        editor.commands.setContent(data.content, false);
+        editor.commands.setContent(data.content, { parseOptions: { preserveWhitespace: 'full' } });
       }
     });
 
@@ -248,7 +307,7 @@ export default function CollaborativeEditor({
   // 同步内容变化
   useEffect(() => {
     if (editor && content !== editor.getHTML()) {
-      editor.commands.setContent(content, false);
+      editor.commands.setContent(content, { parseOptions: { preserveWhitespace: 'full' } });
     }
   }, [content, editor]);
 
@@ -463,8 +522,36 @@ export default function CollaborativeEditor({
 
 
       {/* 编辑器内容 */}
-      <div className="bg-white">
+      <div className="bg-white relative" ref={editorContainerRef}>
         <EditorContent editor={editor} />
+        
+        {/* 本地协作者光标 */}
+        {localCollaboratorsRef.current.map(user => user.cursor && (
+          <div
+            key={user.id}
+            className="absolute pointer-events-none"
+            style={{
+              left: `${user.cursor.x}px`,
+              top: `${user.cursor.y}px`,
+              transform: 'translateY(-50%)'
+            }}
+          >
+            {/* 光标 */}
+            <div className="relative">
+              <div 
+                className="w-0.5 h-6"
+                style={{ backgroundColor: user.color }}
+              ></div>
+              {/* 用户标签 */}
+              <div 
+                className="absolute -top-6 left-0 translate-x-px bg-white px-2 py-0.5 rounded text-xs font-semibold border"
+                style={{ borderColor: user.color, color: user.color }}
+              >
+                {user.id.slice(-4)}
+              </div>
+            </div>
+          </div>
+        ))}
       </div>
 
       {/* 字数统计和状态 */}

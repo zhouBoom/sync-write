@@ -17,6 +17,7 @@ interface CollaborativeEditorProps {
   username: string;
   content?: string;
   onChange?: (content: string) => void;
+  onSave?: () => Promise<{ success: boolean; message?: string; error?: string }>;
   placeholder?: string;
   token: string;
   readOnly?: boolean;
@@ -36,8 +37,9 @@ export default function CollaborativeEditor({
   username, 
   content = '', 
   onChange, 
+  onSave,
   placeholder = '开始输入...',
-  token,
+  token, 
   readOnly = false
 }: CollaborativeEditorProps) {
   const [socket, setSocket] = useState<Socket | null>(null);
@@ -140,32 +142,22 @@ export default function CollaborativeEditor({
 
   // 手动保存（发布草稿到正式文档）
   const handleSave = async () => {
-    if (!editor || readOnly) return;
+    if (!editor || readOnly || !onSave) return;
     
     setSaveStatus('saving');
     
     try {
-      const response = await fetch(`/api/documents/${documentId}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          action: 'publishDraft'
-        })
-      });
-
-      if (response.ok) {
+      const result = await onSave();
+      
+      if (result.success) {
         setSaveStatus('saved');
         setTimeout(() => setSaveStatus('idle'), 2000);
         console.log('文档发布成功');
-        alert('文档保存成功');
+        alert(result.message || '文档保存成功');
       } else {
-        const error = await response.json();
         setSaveStatus('error');
-        console.error('文档发布失败:', error);
-        alert(`保存失败: ${error.error}`);
+        console.error('文档发布失败:', result.error);
+        alert(`保存失败: ${result.error}`);
       }
     } catch (error) {
       setSaveStatus('error');
